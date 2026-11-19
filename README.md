@@ -57,6 +57,10 @@ uv run app.py
 isotopes, instrument as L or ringdown time, pressure, temperature, scan width,
 search range, criteria), then shows the ranked windows and an interactive spectrum
 of each one. The default case is SubOcean around its window (a few seconds).
+SpectralFinder is meant to find windows in a range of a few to a few hundred
+cm⁻¹, e.g. the tuning range of a laser: the search time grows with the number of
+lines in the range, and a range of thousands of cm⁻¹ takes minutes (the page
+warns above 500 cm⁻¹). Absorption means 1 − T (not the absorbance −log₁₀ T).
 The background gases default to `atm_standard.csv` and can be edited in the
 page (concentrations changed, gases removed or added -- e.g. for an unusual
 environment). A simulation can be saved (one JSON file: parameters, background

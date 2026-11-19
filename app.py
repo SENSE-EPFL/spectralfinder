@@ -42,13 +42,19 @@ from dash.dash_table.Format import Format, Scheme
 from hitran_tool import SearchConfig, TargetSpecies, saving, worker
 from hitran_tool.lines import retrieval_dates
 from hitran_tool.report import conc, save_results_csv
-from hitran_tool.species import NAME_TO_ID, isotopologue_ids, isotopologue_name, load_background
+from hitran_tool.species import NAME_TO_ID, _ALIASES, isotopologue_ids, isotopologue_name, load_background
 
 ROOT = Path(__file__).resolve().parent
 UNITS = {"ppm": 1e-6, "ppb": 1e-9, "%": 1e-2}
 # background gases span 1e-15 to 0.8: ppt needed too; each shown in the unit conc() would use
 BACKGROUND_UNITS = {"%": (1e-2, 1e-3), "ppm": (1e-6, 1e-6), "ppb": (1e-9, 1e-9), "ppt": (1e-12, 0.0)}
-STANDARD_BACKGROUND = list(load_background(ROOT / "atm_standard.csv").items())
+# alphabetical, so a gas is easy to find in the background table
+STANDARD_BACKGROUND = sorted(load_background(ROOT / "atm_standard.csv").items(), key=lambda b: b[0].lower())
+# gas menus: the usual spelling of the ions (NO+, H3+), not HAPI's (NOp, H3p) -- atm_standard.csv
+# says NO+, and a value missing from the menu showed as an empty cell
+_SPELLING = {hapi_name: usual for usual, hapi_name in _ALIASES.items()}
+MOLECULES = sorted((_SPELLING.get(n, n) for n in NAME_TO_ID), key=str.lower)
+MOLECULE_OPTIONS = [{"label": n, "value": n} for n in MOLECULES]
 # Validated categorical palette (dataviz skill, references/palette.md), in its fixed order: targets
 # take the first slots, interferers the next ones. Dark mode has its own steps of the same hues.
 SERIES_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
@@ -265,7 +271,7 @@ def isotope_dropdowns(rows: list) -> list:
     out = []
     for row in rows:
         mol = row.get("molecule")
-        options = [] if mol not in NAME_TO_ID else [
+        options = [] if mol not in MOLECULES else [
             {"label": "main" if i == 1 else isotopologue_name(mol, i), "value": i} for i in isotopologue_ids(mol)]
         out.append({"isotope": {"options": options, "clearable": False}})
     return out
@@ -300,6 +306,23 @@ def range_cm(start, end, unit: str) -> tuple:
         return None, None
     return 1e4 / end, 1e4 / start
 
+
+def scan_width_um(delta_sigma, sigma_min, sigma_max) -> str:
+    """'≈ 0.284 nm at 2.274 µm': the scan width in wavelength at the middle of the search range
+    (Δλ = 10⁷ Δσ / σ² nm, so it changes along the range) -- in nm, a scan is a fraction of a nm
+    in the near-IR. sigma_min / sigma_max in cm⁻¹."""
+    if not all(isinstance(v, (int, float)) and v > 0 for v in (delta_sigma, sigma_min, sigma_max)):
+        return ""
+    middle = (sigma_min + sigma_max) / 2
+    return f"≈ {1e7 * delta_sigma / middle ** 2:.3g} nm at {1e4 / middle:.3f} µm"  # no break before units
+
+
+# the search time grows with the number of lines in the range; ~2 min for 2000-9000 cm⁻¹
+# with the default gases, more with many gases or isotopologues
+WIDE_RANGE_CM = 500
+
+# "absorption" is 1 - T, not the absorbance -log10(T) chemists also call absorption
+ABSORPTION_HELP = "absorption = 1 − transmission (not the absorbance −log₁₀ T)"
 
 FIELDS = ["L_km", "delta_sigma", "P_mbar", "T_C", "sigma_min", "sigma_max", "min_abs", "max_abs",
           "interference_max", "with_background", "range_unit"]
@@ -373,8 +396,7 @@ app.layout = html.Div([
                         {"name": "isotope", "id": "isotope", "presentation": "dropdown"},
                     ],
                     dropdown={
-                        "molecule": {"options": [{"label": n, "value": n} for n in sorted(NAME_TO_ID)],
-                                     "clearable": False},
+                        "molecule": {"options": MOLECULE_OPTIONS, "clearable": False},
                         "unit": {"options": [{"label": u, "value": u} for u in UNITS], "clearable": False},
                     },
                     tooltip_header={"isotope": "isotopologue, e.g. for N2O: (14N)(15N)(16O) = 456, (14N)2(18O) = 448"},
@@ -389,7 +411,9 @@ app.layout = html.Div([
                     number_input("L_km", "Effective L (km)", value=7.5, min_value=1e-5, format="%g",
                                  help="L = c·τ (ringdown)"),
                     number_input("delta_sigma", "Scan width (cm⁻¹)", value=0.55, min_value=0.01, step=0.05,
-                                 format="%g"),
+                                 format="%g", hint=True,
+                                 help="width of one laser scan; in wavelength it depends on the wavelength, "
+                                      "shown below for the middle of the search range"),
                     number_input("P_mbar", "Pressure (mbar)", value=30.0, min_value=0.01, format="%g"),
                     number_input("T_C", "Temperature (°C)", value=40.0, format="%g"),
                 ], className="pair"),
@@ -405,9 +429,10 @@ app.layout = html.Div([
                     number_input("sigma_max", "To (cm⁻¹)", value=4401.65, format="%g", hint=True,
                                  help="the full 2000–9000 cm⁻¹ range: ~2 min"),
                     number_input("min_abs", "Min. absorption (%)", value=1.0, min_value=0.01, format="%g",
-                                 help="detection limit: required SNR / spectrum SNR (10 / 1000)"),
+                                 help=f"{ABSORPTION_HELP}. Lowest absorption measured reliably: "
+                                      "required SNR / spectrum SNR (10 / 1000)"),
                     number_input("max_abs", "Max. absorption (%)", value=20.0, min_value=0.1, max_value=99.0,
-                                 format="%g"),
+                                 format="%g", help=ABSORPTION_HELP),
                     number_input("interference_max", "Max. interference (%)", value=5.0, min_value=0.1,
                                  format="%g"),
                     dcc.Checklist([{"label": " Background gases", "value": "on"}], ["on"], id="with_background",
@@ -429,8 +454,7 @@ app.layout = html.Div([
                     {"name": "unit", "id": "unit", "presentation": "dropdown"},
                 ],
                 dropdown={
-                    "molecule": {"options": [{"label": n, "value": n} for n in sorted(NAME_TO_ID)],
-                                 "clearable": False},
+                    "molecule": {"options": MOLECULE_OPTIONS, "clearable": False},
                     "unit": {"options": [{"label": u, "value": u} for u in BACKGROUND_UNITS], "clearable": False},
                 },
                 **INPUT_TABLE,
@@ -478,7 +502,7 @@ app.layout = html.Div([
             html.Details([
                 html.Summary(id="compare-summary"),
                 dash_table.DataTable(id="windows", data=[], columns=[], selected_rows=[0], **RESULT_TABLE),
-                html.P("Click a row to show that window. Absorption of each gas at its peak; "
+                html.P("Click a row to show that window. Absorption (1 − T) of each gas at its peak; "
                        "in red: outside the target range.", className="caption"),
             ], id="windows-box", className="compare"),
         ], id="results-section", className="card", hidden=True),
@@ -496,9 +520,19 @@ app.clientside_callback("v => (document.documentElement.classList.toggle('dark',
 @app.callback(Output("sigma_min-hint", "children"), Output("sigma_max-hint", "children"),
               Input("sigma_min", "value"), Input("sigma_max", "value"), Input("range_unit", "value"))
 def wavelengths(start, end, unit):
-    """Under each range field, the same value in the other unit."""
+    """Under each range field, the same value in the other unit; under To, a warning when the
+    range is wide enough to take minutes."""
     other = wavenumbers if unit == "um" else micrometres
-    return other(start), other(end)
+    lo, hi = range_cm(start, end, unit)
+    wide = isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and hi - lo > WIDE_RANGE_CM
+    return other(start), [other(end)] + ([html.Br(), "wide range: the search can take minutes"] if wide else [])
+
+
+@app.callback(Output("delta_sigma-hint", "children"), Input("delta_sigma", "value"),
+              Input("sigma_min", "value"), Input("sigma_max", "value"), Input("range_unit", "value"))
+def scan_width_hint(delta_sigma, start, end, unit):
+    """Under Scan width, the same width in wavelength, at the middle of the search range."""
+    return scan_width_um(delta_sigma, *range_cm(start, end, unit))
 
 
 @app.callback(Output("sigma_min", "value"), Output("sigma_max", "value"),
