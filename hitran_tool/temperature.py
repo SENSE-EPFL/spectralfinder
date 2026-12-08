@@ -1,20 +1,20 @@
-"""Temperature sensitivity of a selected window (reported, never used to
-filter or rank).
+"""Temperature sensitivity of a selected window. We only report it, and we never use it to
+filter or rank the windows.
 
-For each target: alpha AT its selected peak (position held fixed) is recomputed at
-T, T + dT, T + 2 dT, ... (full HAPI Voigt, same code path as stage 2), at
-CONSTANT PRESSURE -- as in a pressure-regulated cell/cavity, so the number
-density n = P/(kT) drops with T too (about -0.34 %/K near 296 K, the same
-for every species). Everything else is line physics: S(T) (lower-state
-population, partition function), Doppler and collisional widths.
+For each target, we compute alpha AT its selected peak again (keeping the position
+fixed) at T, T + dT, T + 2 dT, ..., with the full HAPI Voigt profile, as in stage 2. We do
+this at CONSTANT PRESSURE, as in a cell or cavity regulated in pressure. As a result, the
+number density n = P/(kT) also drops with T (about -0.34 %/K near 296 K, the same for every
+species). Everything else is line physics: S(T) (population of the lower state, partition
+function), and the Doppler and collisional widths.
 
-Headline coefficient = (alpha(T + dT) - alpha(T)) / alpha(T) / dT, in %/K.
-The full sweep is kept so one can see whether it stays linear.
+The headline coefficient is (alpha(T + dT) - alpha(T)) / alpha(T) / dT, in %/K. In
+addition, we keep the full sweep, so that one can see whether it stays linear.
 
-For two targets of the same molecule (isotopologues, e.g. CH4 and (13C)H4),
-the coefficient of their alpha RATIO is also given -- for an isotope-ratio
-measurement that's the number that matters: a common T effect cancels, a
-difference in lower-state energy does not.
+For two targets of the same molecule (isotopologues, for example CH4 and (13C)H4), we also
+give the coefficient of the RATIO of their alpha. Indeed, for an isotope-ratio measurement,
+this is the number that matters: a common effect of T cancels, but a difference in
+lower-state energy does not.
 """
 from __future__ import annotations
 
@@ -28,8 +28,9 @@ _HAPI_INTENSITY_FLOOR = 1e-30
 
 
 def alpha_vs_temperature(target, pos: float, config, steps: int | None = None) -> list:
-    """[(T, alpha at `pos`), ...] for T = T, T + dT, ..., T + steps*dT (default
-    config.temperature_steps, at least 1: the headline coefficient needs T + dT)."""
+    """[(T, alpha at `pos`), ...] for T = T, T + dT, ..., T + steps*dT. By default, steps is
+    config.temperature_steps, and it is at least 1, since the headline coefficient needs
+    T + dT."""
     dT = config.temperature_step_K
     steps = config.temperature_steps if steps is None else steps
     temps = [config.T + k * dT for k in range(max(1, steps) + 1)]
@@ -43,13 +44,14 @@ def alpha_vs_temperature(target, pos: float, config, steps: int | None = None) -
 
 
 def coefficient(sweep: list) -> float:
-    """Headline coefficient of a sweep, %/K (nan if alpha(T) is 0)."""
+    """Headline coefficient of a sweep, in %/K (nan if alpha(T) is 0)."""
     (T0, a0), (T1, a1) = sweep[0], sweep[1]
     return 100 * (a1 - a0) / a0 / (T1 - T0) if a0 > 0 else float("nan")
 
 
 def temperature_dependence(window, targets: list, config) -> tuple:
-    """Returns ({label: %/K}, {label: [(T, alpha), ...]}, {'a/b': %/K for isotopologue pairs})."""
+    """Returns ({label: %/K}, {label: [(T, alpha), ...]}, and {'a/b': %/K} for the pairs of
+    isotopologues)."""
     dT = config.temperature_step_K
     sweep, coeff = {}, {}
     for t in targets:

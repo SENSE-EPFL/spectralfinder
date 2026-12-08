@@ -1,16 +1,17 @@
-"""Molecule name <-> HITRAN id resolution, isotopologue helpers, and
-concentration-unit helpers.
+"""Molecule name <-> HITRAN id, isotopologue helpers, and concentration units.
 
-Concentrations are handled internally as a plain mole fraction (0-1), i.e.
-volume mixing ratio. Use the ppm_to_fraction/ppb_to_fraction/percent_to_fraction
-helpers to convert from the units usually quoted in the literature (ppm, ppb, %).
+Internally, we handle concentrations as a plain mole fraction (0-1), in other words
+a volume mixing ratio. To convert from the units usually given in the literature
+(ppm, ppb, %), use the ppm_to_fraction, ppb_to_fraction and percent_to_fraction
+helpers.
 
-Isotopologues: a mole fraction always refers to the WHOLE molecule (all
-isotopologues together). HITRAN line intensities already include each
-isotopologue's natural (terrestrial) abundance, so e.g. 13CH4 at "10 ppm CH4"
-is simply CH4 iso_id=2 with mole_fraction=10e-6 -- its ~1.1% share comes from
-HITRAN itself. A non-natural abundance (e.g. to simulate a different d13C)
-can be passed explicitly where supported (TargetSpecies.abundance).
+Isotopologues: a mole fraction always refers to the WHOLE molecule, that is all its
+isotopologues together. Indeed, the HITRAN line intensities already include the
+natural (terrestrial) abundance of each isotopologue. For example, 13CH4 in
+"10 ppm of CH4" is simply CH4 iso_id=2 with mole_fraction=10e-6, and its share of
+about 1.1 % comes from HITRAN itself. However, a non-natural abundance (for example
+to simulate another d13C) can be given explicitly where it is supported
+(TargetSpecies.abundance).
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ def _build_name_to_id() -> dict:
 
 
 NAME_TO_ID = _build_name_to_id()
-# Common spellings HAPI names differently.
+# Usual spellings that HAPI writes differently.
 _ALIASES = {"NO+": "NOp", "H3+": "H3p"}
 
 
@@ -47,14 +48,14 @@ def molecule_id(name: str) -> int:
 
 
 def isotopologue_ids(name: str) -> list:
-    """Local (per-molecule) isotopologue ids HAPI knows for this molecule, e.g. [1, 2, 3, ...]."""
+    """Local (per-molecule) isotopologue ids that HAPI knows for this molecule, e.g. [1, 2, 3, ...]."""
     m = molecule_id(name)
     return sorted(i for (mm, i) in hapi.ISO if mm == m)
 
 
 def global_isotopologue_ids(name: str) -> list:
-    """HITRANonline's global isotopologue ids for every isotopologue of this molecule
-    (what hapi.fetch_by_ids expects)."""
+    """HITRANonline's global isotopologue ids for every isotopologue of this molecule, which is
+    what hapi.fetch_by_ids expects."""
     m = molecule_id(name)
     return [hapi.ISO[(m, i)][hapi.ISO_INDEX["id"]] for i in isotopologue_ids(name)]
 
@@ -69,15 +70,15 @@ def natural_abundance(name: str, iso_id: int) -> float:
 
 
 def species_label(name: str, iso_id: int) -> str:
-    """Display name: the bare molecule name for the principal isotopologue
-    (iso_id=1, the usual case), the HITRAN formula otherwise -- e.g. 'CH4',
-    '(13C)H4', 'HD(16O)'."""
+    """Display name. For the principal isotopologue (iso_id=1, the usual case), we use the
+    bare molecule name; otherwise, we use the HITRAN formula, e.g. 'CH4', '(13C)H4',
+    'HD(16O)'."""
     return name if iso_id == 1 else isotopologue_name(name, iso_id)
 
 
 def load_background(path: str | Path) -> dict:
-    """Read a `molecule,mole_fraction` CSV (lines starting with '#' ignored) into
-    {molecule: mole_fraction}. Every name is validated against HITRAN."""
+    """Read a `molecule,mole_fraction` CSV into {molecule: mole_fraction}, ignoring the lines
+    that start with '#'. In addition, we check every name against HITRAN."""
     rows = [
         line for line in Path(path).read_text().splitlines()
         if line.strip() and not line.lstrip().startswith("#")
@@ -85,7 +86,7 @@ def load_background(path: str | Path) -> dict:
     background = {}
     for row in csv.DictReader(rows):
         name = row["molecule"].strip()
-        molecule_id(name)  # fail early on a typo
+        molecule_id(name)  # so that a typo fails right away
         background[name] = float(row["mole_fraction"])
     return background
 

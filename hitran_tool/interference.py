@@ -1,32 +1,35 @@
-"""Background-interferer check for a selected window. The interference ratio
-is reported only, never used to rank; the interferers' spectra DO feed the
-saturation filter (total transmission across the window, see
-find_combined_windows).
+"""Check of the background interferers in a selected window.
 
-Who counts as an interferer:
-  - every molecule of the background list (atm_standard.csv), at its
-    standard mole fraction, ALL its isotopologues (each reported separately:
-    '(13C)(16O)2' is not the same molecule spectrally as '(12C)(16O)2');
-  - the OTHER isotopologues of each target molecule, at the target's own
-    mole fraction (e.g. target H2O at 30% -> HD(16O), H2(18O)... at 30% H2O
-    with natural abundance). An isotopologue that is itself a target isn't
-    in this list -- it's passed separately (target_alpha) and counted in the
-    ratio of the OTHER targets only.
-A background molecule that is also a target is taken from the targets (its
-concentration wins), so H2O isn't counted once at 30% and again at 1.17%.
+By default, we use the interference ratio as a filter (a window is dropped above
+interference_max, see SearchConfig.rank_by_interference), but not for the ranking
+itself. In addition, the spectra of the interferers feed the optional saturation filter
+(total transmission across the window, see find_combined_windows).
 
-What's measured, per window:
-  - per interferer: its own peak alpha in the window (+ position), and its
-    transmission exp(-peak_alpha * L_cm) at the instrument's path length;
-  - per target: alpha of every OTHER species AT that target's selected
-    peak -- that's what actually biases the measurement -- summed, divided
-    by the target's own alpha there ('interference ratio'), plus which one
-    contributes most. "Other species" includes the other TARGETS: the
-    separation check only compares the selected peaks' positions, so e.g.
-    the wing of a strong H2O line under a CH4 peak isn't caught anywhere else.
-  - per background molecule: up to which mole fraction the window still
-    passes interference_max at every target (background_limits) -- a warning
-    for unusual environments, where one of them can be far above standard.
+Who counts as an interferer?
+  - First, every molecule of the background list (atm_standard.csv), at its standard
+    mole fraction, with ALL its isotopologues. We report each of them separately, since
+    '(13C)(16O)2' is not the same molecule as '(12C)(16O)2' for the spectrum.
+  - Second, the OTHER isotopologues of each target molecule, at the mole fraction of the
+    target itself (for example, with a target H2O at 30 %: HD(16O), H2(18O)... at 30 % of
+    H2O, with their natural abundance). However, an isotopologue that is itself a target is
+    not in this list. Instead, we pass it separately (target_alpha), and we count it only
+    in the ratio of the OTHER targets.
+If a background molecule is also a target, we take it from the targets (its
+concentration wins), so that H2O is not counted once at 30 % and again at 1.17 %.
+
+What we measure in each window:
+  - For each interferer: its own peak alpha in the window (and its position), and its
+    transmission exp(-peak_alpha * L_cm) at the path length of the instrument.
+  - For each target: the alpha of every OTHER species AT the selected peak of that
+    target, since this is what actually biases the measurement. We sum them and divide
+    by the own alpha of the target there (the 'interference ratio'), and we also give
+    which species contributes most. Note that the "other species" include the other
+    TARGETS. Indeed, the separation check only compares the positions of the selected
+    peaks, so for example the wing of a strong H2O line under a CH4 peak is not caught
+    anywhere else.
+  - For each background molecule: up to which mole fraction the window still passes
+    interference_max at every target (background_limits). This is a warning for unusual
+    environments, where one of these gases can be far above its standard value.
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ from .lines import ensure_lines, isotopologues_present
 from .spectrum import absorption_coefficient
 from .species import isotopologue_ids, molecule_id, species_label
 
-# Keeps numerically-zero lines out of HAPI's sum; not a physical cutoff.
+# Keeps the lines that are numerically zero out of HAPI's sum; it is not a physical cutoff.
 _HAPI_INTENSITY_FLOOR = 1e-30
 
 
@@ -48,7 +51,7 @@ class InterfererResult:
     label: str  # 'CO2', '(13C)(16O)2', 'HD(16O)', ...
     molecule: str
     iso_id: int
-    mole_fraction: float  # of the whole molecule
+    mole_fraction: float  # that of the whole molecule
     peak_alpha: float  # max alpha in the window, cm^-1
     peak_position: float  # where that max is, cm^-1
     transmission: float  # exp(-peak_alpha * L_cm)
@@ -58,20 +61,22 @@ class InterfererResult:
 @dataclass
 class BackgroundLimit:
     molecule: str
-    mole_fraction: float  # standard, from the background list
-    max_mole_fraction: float  # above it, `target`'s interference exceeds interference_max
-    target: str  # the target it breaks first
+    mole_fraction: float  # the standard value, from the background list
+    max_mole_fraction: float  # above it, the interference on `target` exceeds interference_max
+    target: str  # the first target that fails
 
     @property
     def factor(self) -> float:
-        """How many times its standard mole fraction the molecule can rise (< 1: already too much)."""
+        """How many times its standard mole fraction the molecule can rise (below 1, it is
+        already too much)."""
         return self.max_mole_fraction / self.mole_fraction
 
 
 def target_molecules(targets: list) -> dict:
-    """{molecule: (mole_fraction, {iso_ids that are targets})}. Raises if two isotopologue
-    targets of one molecule disagree on its mole fraction: it's the WHOLE molecule's, so it
-    can't differ between them (use TargetSpecies.abundance for a non-natural composition)."""
+    """{molecule: (mole_fraction, {iso_ids that are targets})}. We raise an error if two
+    isotopologue targets of one molecule give different mole fractions. Indeed, it is the
+    mole fraction of the WHOLE molecule, so it cannot differ between them (for a non-natural
+    composition, use TargetSpecies.abundance instead)."""
     out = {}
     for t in targets:
         x, isos = out.setdefault(t.name, (t.mole_fraction, set()))
@@ -82,7 +87,7 @@ def target_molecules(targets: list) -> dict:
 
 
 def interferer_list(targets: list, background: dict) -> list:
-    """[(molecule, mole_fraction, excluded_iso_ids)], see module docstring."""
+    """[(molecule, mole_fraction, excluded_iso_ids)], see the module docstring."""
     molecules = target_molecules(targets)
     out = [(mol, x, set()) for mol, x in background.items() if mol not in molecules]
     out += [(mol, x, isos) for mol, (x, isos) in molecules.items()]
@@ -90,14 +95,15 @@ def interferer_list(targets: list, background: dict) -> list:
 
 
 def ensure_interferer_lines(interferers: list, sigma_min: float, sigma_max: float) -> None:
-    """Fetch every interferer's lines up front (one-time download, then cached)."""
+    """Download the lines of every interferer first (only once, then they stay in the cache)."""
     for mol, _, _ in interferers:
         ensure_lines(mol, sigma_min, sigma_max)
 
 
 def _molecule_alphas(mol: str, x: float, excluded: set, grid: np.ndarray, config):
-    """Yield (iso_id, alpha on grid) for every isotopologue of `mol` (but `excluded`)
-    with lines near the grid and a non-zero absorption on it, at mole fraction x."""
+    """Yield (iso_id, alpha on grid) for every isotopologue of `mol`, except those in
+    `excluded`, that has lines near the grid and a non-zero absorption on it, at mole
+    fraction x."""
     table = ensure_lines(mol, config.sigma_min, config.sigma_max)
     m_id = molecule_id(mol)
     known = set(isotopologue_ids(mol))
@@ -111,13 +117,13 @@ def _molecule_alphas(mol: str, x: float, excluded: set, grid: np.ndarray, config
 
 def compute_interference(window, grid: np.ndarray, interferers: list, config,
                          target_alpha: dict) -> tuple:
-    """target_alpha: {target_label: alpha on grid}, counted as interferers of the
-    OTHER targets. Returns (list[InterfererResult] sorted strongest first,
+    """target_alpha: {target_label: alpha on grid}, which we count as interferers of the
+    OTHER targets. Returns (list[InterfererResult], strongest first,
                 {label: alpha on grid} for each of them,
                 {target_label: interference ratio},
                 {target_label: label of the main interferer at that target, or None})."""
 
-    def at_targets(alpha):  # value at each target's peak -- peaks sit BETWEEN grid points
+    def at_targets(alpha):  # value at the peak of each target, which sits BETWEEN grid points
         return {name: float(np.interp(pos, grid, alpha)) for name, pos in window.peak_position.items()}
 
     results, spectra = [], {}
@@ -147,18 +153,19 @@ def compute_interference(window, grid: np.ndarray, interferers: list, config,
 
 
 def background_limits(window, grid: np.ndarray, background: dict, config) -> list:
-    """[BackgroundLimit] for every background molecule that would push some target's
-    interference above config.interference_max before reaching a mole fraction of 1,
-    most critical (lowest factor) first. `window` must have its interferers and
-    interference computed; `background` must not hold target molecules (their
-    isotopologues scale with the target, not independently).
+    """[BackgroundLimit] for every background molecule that would push the interference on
+    some target above config.interference_max before reaching a mole fraction of 1, the
+    most critical one (lowest factor) first. The interferers and the interference of
+    `window` must already be computed. Also, `background` must not hold target molecules,
+    since their isotopologues scale with the target and not on their own.
 
-    A trace gas's alpha is proportional to its mole fraction, so each molecule's
-    contribution at a target -- summed over its isotopologues -- is scaled up until it
-    fills the budget interference_max * alpha_target left by everything else: no new
-    spectrum. Above _EXACT_ABOVE that's no longer true (its self-broadening reshapes the
-    lines: CO2 at 50% came out ~15% off), so the limit is refined on its real spectrum
-    at the estimated limit, a few times."""
+    The alpha of a trace gas is proportional to its mole fraction. Therefore, we scale up
+    the contribution of each molecule at a target, summed over its isotopologues, until it
+    fills the budget interference_max * alpha_target left by everything else, without
+    computing any new spectrum. However, above _EXACT_ABOVE this is no longer true, because
+    its self-broadening changes the shape of the lines (CO2 at 50 % came out about 15 %
+    off). In that case, we refine the limit a few times on its real spectrum at the
+    estimated limit."""
     out = []
     for mol, x in background.items():
         at_target = {name: sum(r.alpha_at_target[name] for r in window.interferers if r.molecule == mol)
@@ -181,14 +188,14 @@ def background_limits(window, grid: np.ndarray, background: dict, config) -> lis
     return out
 
 
-_EXACT_ABOVE = 1e-2  # mole fraction above which a background limit is refined on real spectra
+_EXACT_ABOVE = 1e-2  # mole fraction above which we refine a background limit on real spectra
 _REFINE_STEPS = 3
 
 
 def _lowest_limit(window, x: float, at_target: dict, rest: dict, interference_max: float) -> tuple:
-    """(mole fraction at which the first target reaches interference_max, that target),
-    scaling linearly from `at_target` = the molecule's alpha at each target at mole
-    fraction x; (inf, None) if it absorbs at none of them."""
+    """(mole fraction at which the first target reaches interference_max, that target). We
+    scale linearly from `at_target`, the alpha of the molecule at each target at mole
+    fraction x. If it absorbs at none of them, we return (inf, None)."""
     best = (inf, None)
     for name, peak in window.peak_alpha.items():
         if at_target[name] > 0:
