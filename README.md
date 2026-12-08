@@ -1,31 +1,32 @@
 # SpectralFinder
 
-Finds the spectral window(s) where several target gases (given their
-concentrations) are all simultaneously detectable in ONE measurement --
-i.e. picks the best setting for a single-scan, single-instrument multi-gas
-sensor. This is the case the project targets: one measurement has to see
-every target gas at once, not a different setting per gas. Uses
-line-by-line [HITRAN](https://hitran.org) data via [HAPI](https://hitran.org/hapi/).
+SpectralFinder finds the spectral windows in which several gases can be measured together, in a
+single laser scan, with a given instrument. In other words, it looks for the best setting of a
+multi-gas laser absorption sensor: one measurement has to see every target gas at once, instead of
+a different setting for each gas. To do this, we use line-by-line [HITRAN](https://hitran.org)
+data through [HAPI](https://hitran.org/hapi/).
 
-SpectralFinder is developed independently at EPFL; it is not developed,
-maintained or endorsed by the HITRAN team.
+We develop SpectralFinder independently at EPFL. Therefore, it is not developed, maintained or
+endorsed by the HITRAN team.
+
+The web application is available at https://spectralfinder.epfl.ch.
 
 ## Citation
 
-If you use SpectralFinder, please cite it:
+If you use SpectralFinder, please cite it as follows:
 
 > Bruttin, L., Grilli, R., Chappellaz, J., & Thomas, E. (2026). *SpectralFinder* (version 1.2.0)
 > [Software]. https://github.com/SENSE-EPFL/spectralfinder
 
-The DOI will be added here with the first release archived on Zenodo. The same
-reference is in `CITATION.cff` (GitHub's "Cite this repository" button reads it).
+We will add the DOI here with the first release archived on Zenodo. The same reference is also in
+`CITATION.cff`, which GitHub reads for its "Cite this repository" button.
 
 ## Data
 
-Line data are downloaded from HITRANonline and cached locally (`data/`, see
-`hitran_tool/lines.py`), with their retrieval date. HITRAN is updated
-continuously, also between editions, so results can change with the data
-version: report the retrieval date with them. Please also cite HITRAN and HAPI:
+We download the line data from HITRANonline and keep them locally (`data/`, see
+`hitran_tool/lines.py`), together with their retrieval date. Indeed, HITRAN is updated
+continuously, also between editions, so the results can change with the version of the data. For
+this reason, please give the retrieval date with your results. Please also cite HITRAN and HAPI:
 
 - I. E. Gordon, L. S. Rothman, R. J. Hargreaves et al., *The HITRAN2024 molecular
   spectroscopic database*, J. Quant. Spectrosc. Radiat. Transfer 353, 109807 (2026),
@@ -35,307 +36,296 @@ version: report the retrieval date with them. Please also cite HITRAN and HAPI:
   with spectroscopic data*, J. Quant. Spectrosc. Radiat. Transfer 177, 15-30 (2016),
   [doi:10.1016/j.jqsrt.2016.03.005](https://doi.org/10.1016/j.jqsrt.2016.03.005)
 
-## Setup
+## Setup and run
+
+First, install the dependencies:
 
 ```
 uv sync
 ```
 
-## Run
-
-```
-uv run run.py
-```
-
-Or, with a graphical interface in the browser:
+Then, you can either open the web interface in your browser:
 
 ```
 uv run app.py
 ```
 
-`app.py` runs the same search with every parameter set from the page (gases and
-isotopes, instrument as L or ringdown time, pressure, temperature, scan width,
-search range, criteria), then shows the ranked windows and an interactive spectrum
-of each one. The default case is SubOcean around its window (a few seconds).
-SpectralFinder is meant to find windows in a range of a few to a few hundred
-cm⁻¹, e.g. the tuning range of a laser: the search time grows with the number of
-lines in the range, and a range of thousands of cm⁻¹ takes minutes (the page
-warns above 500 cm⁻¹). Absorption means 1 − T (not the absorbance −log₁₀ T).
-The background gases default to `atm_standard.csv` and can be edited in the
-page (concentrations changed, gases removed or added -- e.g. for an unusual
-environment). A simulation can be saved (one JSON file: parameters, background
-gases and every result, spectra included -- `hitran_tool/saving.py`) and
-reopened in the page later without searching again; its tables also download
-as a zip of the CSVs below, plus `background.csv`.
+or run the search from a script:
 
-Edit the parameters at the top of `run.py` to change what it searches: target
-species/concentrations, search range, and the instrument's real numbers
-(`L_cm` -- path length, `delta_sigma` -- laser scan range, `P` -- cell
-pressure). Prints a ranked table and saves one zoomed plot per window under
-`window_details/`. HITRAN line lists are fetched from hitran.org on first
-use and cached under `data/`.
+```
+uv run run.py
+```
 
-One function: `find_combined_windows(targets, config, background)`. Only makes sense
-when the targets' concentrations are within a few orders of magnitude of
-each other -- mixing ppm-level trace gases with e.g. 30% H2O only works if
-the path length is long enough for the trace gases without saturating H2O
-(see the validation case below, which does exactly this). Background gases
-(`atm_standard.csv`) are checked as interferers in every final window: by
-default a window is dropped if any target's interference exceeds 5%
-(`interference_max`) -- if a species must be *detected*, it goes in
-`targets`.
+### The web interface (`app.py`)
 
-Outputs, per window: the ranked console table, a per-window detail block
-(selected line of each target, T sensitivity in %/K, interference at the
-line, the targets' other lines that also fit the absorption range, and the
-background gases to watch -- the concentration above which each one would
-break the interference limit), one plot under `window_details/`, and five
-CSVs under `results/` (`windows.csv`, `interferers.csv`, `temperature.csv`,
-`extra_peaks.csv`, `background_limits.csv`).
+In the page, you set every parameter of the search: the gases and their isotopes, the instrument
+(path length or ring-down time, pressure, temperature, scan width), the search range and the
+criteria. The page then shows the ranked windows, with an interactive spectrum of each one. By
+default, it opens on the SubOcean case around its window, which takes a few seconds.
 
-### Two-stage search (see `hitran_tool/windows.py` docstring for detail)
+SpectralFinder is meant for search ranges of a few to a few hundred cm⁻¹, for example the tuning
+range of a laser. Indeed, the search time grows with the number of lines in the range, so a range
+of thousands of cm⁻¹ takes minutes; the page warns above 500 cm⁻¹. Note also that "absorption"
+means 1 − T, and not the absorbance −log₁₀ T.
 
-Scanning a wide range with the real, full-physics spectrum (Doppler +
-collisional broadening, exact Voigt profile) is slow -- HAPI's per-line loop
-pays for every line in range regardless of whether that region is ever a
-plausible answer. So the search runs in two passes:
+The background gases come from `atm_standard.csv` by default. However, you can edit them in the
+page, for example to change a concentration or to add or remove a gas for an unusual
+environment. Finally, you can save a whole simulation (one JSON file with the parameters, the
+background gases and every result, spectra included, see `hitran_tool/saving.py`) and reopen it
+later without searching again. Its tables can also be downloaded as a zip of the CSV files listed
+below, plus `background.csv`.
 
-- **Stage 1** (cheap, whole range): works only from line positions and a
-  proxy intensity (`S(T) * n_total(P,T) * mole_fraction` -- no line shape at
-  all), to find candidate windows where every target has a line and every
-  pair is separated enough. No spectrum is computed in this stage.
-- **Stage 2** (expensive, narrow): only for the candidates Stage 1 keeps,
-  computes the real absorption spectrum -- but just over that candidate's
-  own tiny window (`delta_sigma`, e.g. 0.3-0.4 cm^-1, a DFB laser's
-  current-scan range), which is cheap precisely because the range is tiny.
-  Each target is represented by a **top of its real curve** in the window
-  (refined between grid points, width measured at half height on the curve)
-  -- not by a HITRAN line position: when two of its lines overlap, the top is
-  between them. Which top: the one whose absorption best fits the target
-  range (the tallest among equally good ones; `pick_lines_for_range`) -- at
-  high concentration the strongest line saturates while weaker ones are
-  usable. Stage 1 already picks each gas's line the same way, from an
-  estimated peak absorption. A max at the window's edge (wing of a line
-  outside) is never selected, only flagged. Converts that peak to
-  transmission `I/I0 = exp(-alpha*L_cm)` at the instrument's real path length
-  and flags whether that's in the acceptable range.
-- **Interference filter** (default): walking the ranked list, a window is
-  dropped if any target's interference (below) exceeds `interference_max`.
-- **Saturation filter** (optional, off by default): the total transmission
-  across the whole scanned window (targets + all interferers) must stay >=
-  `window_transmission_min`; the lowest value is always reported.
-- **Diagnostics** (final windows only, reported, not ranked on):
-  - *Interferers* (`interference.py`): every background molecule of
-    `atm_standard.csv` at its standard concentration, each isotopologue
-    separately, plus the targets' own minor isotopologues at the target's
-    concentration. Per target: sum of every other species' alpha at its line
-    (interferers AND the other targets) / its own alpha there, and the main
-    contributor.
-  - *Temperature* (`temperature.py`): alpha at the selected line at T, T+1,
-    ..., T+5 K (constant P, so number density drops with T too), headline
-    coefficient `(alpha(T+1) - alpha(T)) / alpha(T)` in %/K; for two
-    isotopologues of one molecule, the same for their ratio (= the difference
-    of their two coefficients, to first order), flagged when it exceeds
-    `ratio_precision` (1 permil) for the cell's `temperature_stability_K`.
+### The script (`run.py`)
+
+To change what `run.py` searches, edit the parameters at its top: the target species and their
+concentrations, the search range, and the real numbers of the instrument (`L_cm`, the path length;
+`delta_sigma`, the laser scan width; `P`, the cell pressure). The script then prints a ranked
+table and saves one zoomed plot per window under `window_details/`. The first time, it downloads
+the HITRAN line lists from hitran.org and keeps them under `data/`.
+
+Everything goes through one function, `find_combined_windows(targets, config, background)`. It
+only makes sense when the concentrations of the targets are within a few orders of magnitude of
+each other. For example, mixing ppm-level trace gases with 30 % of H2O only works if the path
+length is long enough for the trace gases without saturating H2O, which is exactly the validation
+case below. If a species must be *measured*, it goes in `targets`; otherwise, it goes in the
+background, and we check it as an interferer in every final window.
+
+For each window, the outputs are the ranked console table and a detail block: the selected peak of
+each target, its temperature sensitivity in %/K, its interference, the other peaks of the same gas
+that also fit the absorption range, and the background gases to watch, that is the concentration
+above which each one would break the interference limit. In addition, we save one plot under
+`window_details/` and five CSV files under `results/` (`windows.csv`, `interferers.csv`,
+`temperature.csv`, `extra_peaks.csv`, `background_limits.csv`).
+
+## How the search works
+
+Computing the real spectrum (Doppler and collisional broadening, exact Voigt profile) over a wide
+range is slow. Indeed, HAPI pays for every line in the range, even where no window is plausible.
+Therefore, we search in two stages (see the docstring of `hitran_tool/windows.py` for details).
+
+- **Stage 1** (cheap, over the whole range). We only use the line positions and an estimated
+  intensity (`S(T) * n_total(P,T) * mole_fraction`, without any line shape). In this way, we find
+  the candidate windows in which every target has a line and every pair of targets is far enough
+  apart. No spectrum is computed in this stage.
+- **Stage 2** (exact, but narrow). For the candidates kept by stage 1 only, we compute the real
+  absorption spectrum, but just over the window itself (`delta_sigma`, for example 0.55 cm⁻¹, the
+  scan of a DFB laser), which is cheap because the window is small. We then represent each target
+  by a **top of its real curve** in the window, and not by a HITRAN line position. Indeed, when two
+  of its lines overlap, the top lies between them. We locate this top between grid points and
+  measure its width at half height on the curve. Among the tops of a gas, we choose the one whose
+  absorption is closest to the target range (the tallest one among equally good ones;
+  `pick_lines_for_range`). This matters at high concentration, where the strongest line saturates
+  while weaker ones are usable. Stage 1 already chooses each line in the same way, from an
+  estimated absorption. Finally, a maximum at the edge of the window, which is the wing of a line
+  outside it, is never selected.
+- **Ranking.** We rank the windows first by the number of targets whose absorption
+  (`1 - exp(-alpha * L_cm)`) lies in the absorption range, and then by how far the others are from
+  it.
+- **Interference filter** (default). Going down the ranked list, we drop a window if the
+  interference of any target exceeds `interference_max` (5 % by default).
+- **Saturation filter** (optional, off by default). The total transmission across the whole scan
+  (targets and all interferers) must stay above `window_transmission_min`. In any case, we always
+  report the lowest value.
+- **Diagnostics** (final windows only, reported but not used for the ranking):
+  - *Interferers* (`interference.py`). We add every background molecule of `atm_standard.csv` at its
+    standard concentration, each isotopologue separately, and the minor isotopologues of the
+    targets at the concentration of the target. For each target, the interference is the sum of the
+    absorption of every other species at its peak (interferers *and* the other targets), divided by
+    its own absorption there. We also report the main contributor.
+  - *Temperature* (`temperature.py`). We compute the absorption at the selected peak at T, T+1, ...,
+    T+5 K, at constant pressure, so that the number density also drops with T. The headline
+    coefficient is `(alpha(T+1) - alpha(T)) / alpha(T)` in %/K. For two isotopologues of one
+    molecule, we give the same coefficient for their ratio, which is to first order the difference
+    of their two coefficients, and we flag it when it exceeds `ratio_precision` (1 ‰) for the
+    temperature stability of the cell (`temperature_stability_K`).
+  - *Other peaks* of each target that also lie in the absorption range, and the *limit
+    concentration* of every background gas before the window fails the interference limit.
 
 ## Structure
 
-- `hitran_tool/species.py` -- molecule name <-> HITRAN id, ppm/percent -> mole-fraction helpers.
-- `hitran_tool/lines.py` -- HITRAN line-list fetch + local cache (one table per molecule, all
-  isotopologues, stored as `data/{molecule}.lines.npz` -- loads in ms, unlike HAPI's own text
-  tables), and `sliced_table()` (keeps per-query cost tied to the requested range and isotopologue,
-  not to how wide the cache has grown).
-- `hitran_tool/broadening.py` -- Doppler / pressure (Lorentz) / Voigt FWHM -- cheap, closed-form,
-  used by Stage 1's separation check (never calls HAPI's spectrum routine).
-- `hitran_tool/spectrum.py` -- absorption coefficient alpha(sigma) (exact HAPI Voigt profile),
-  number density, and the Beer-Lambert optical-depth helper -- only ever called in Stage 2.
-- `hitran_tool/windows.py` -- the two-stage candidate search and ranking (`find_combined_windows`).
-- `hitran_tool/interference.py` -- background/isotopologue interferers per window.
-- `hitran_tool/temperature.py` -- %/K sensitivity per window, per target and per isotopologue ratio.
-- `hitran_tool/report.py` -- text table + per-window detail, CSV export, per-window zoomed plots
-  (selected line of each target circled and labelled, strongest interferers overlaid).
-- `hitran_tool/saving.py` -- save / reopen a whole simulation (inputs + results) as JSON.
-- `atm_standard.csv` -- standard atmospheric mole fractions used as background interferers.
-- `app.py` -- Dash interface (`uv run app.py`).
-- `hitran_tool/worker.py` -- runs one search in a separate process (the app's process pool).
-- `prefetch.py` -- fills `data/` with every molecule over 2000-9000 cm^-1 (run when the container starts).
+- `hitran_tool/species.py`: molecule name <-> HITRAN id, and ppm/percent -> mole-fraction helpers.
+- `hitran_tool/lines.py`: download and local cache of the HITRAN line lists (one table per
+  molecule, all isotopologues, stored as `data/{molecule}.lines.npz`, which loads in milliseconds,
+  unlike HAPI's own text tables). It also provides `sliced_table()`, which keeps the cost of each
+  query tied to the requested range and isotopologue, and not to the size of the cache.
+- `hitran_tool/broadening.py`: Doppler, collisional (Lorentz) and Voigt FWHM, in closed form. Stage
+  1 uses them for its separation check, so it never calls HAPI's spectrum routine.
+- `hitran_tool/spectrum.py`: absorption coefficient alpha(sigma) (exact HAPI Voigt profile), number
+  density and Beer-Lambert helper. Only stage 2 calls it.
+- `hitran_tool/windows.py`: the two-stage search and the ranking (`find_combined_windows`).
+- `hitran_tool/interference.py`: background and isotopologue interferers for each window.
+- `hitran_tool/temperature.py`: temperature sensitivity for each window, target and isotopologue
+  ratio.
+- `hitran_tool/report.py`: text table and detail blocks, CSV export, and zoomed plots of each window
+  (selected peak of each target circled and labelled, strongest interferers overlaid).
+- `hitran_tool/saving.py`: saves and reopens a whole simulation (inputs and results) as JSON.
+- `hitran_tool/worker.py`: runs one search in a separate process (the process pool of the app).
+- `atm_standard.csv`: standard atmospheric mole fractions, used as background interferers.
+- `app.py`: the Dash web interface (`uv run app.py`).
+- `prefetch.py`: fills `data/` with every molecule over 2000-9000 cm⁻¹ (run when the container
+  starts).
 
-## Deployment (public web app)
+## Deployment (public web application)
 
-The Docker image (`Dockerfile`) holds no HITRAN data, as the HITRAN team asked: when the
-container starts, `prefetch.py` downloads the line lists it doesn't have yet from HITRANonline
-into `data/` -- one request per molecule, 59 in all (~410 MB) -- then the app serves. Mount a
-volume on `/app/data` so that happens only on the first deployment, not on every restart. The
-app itself runs with `HITRAN_OFFLINE=1`: it never downloads, so a search outside 2000-9000
-cm^-1 is refused with a message. The retrieval date is stored with each line list and shown
-at the bottom of the page.
+As the HITRAN team asked, the Docker image (`Dockerfile`) holds no HITRAN data. Instead, when the
+container starts, `prefetch.py` downloads from HITRANonline the line lists that are not in `data/`
+yet, with one request per molecule (59 in all, about 410 MB), and then the app starts. Therefore,
+mount a volume on `/app/data`, so that the download happens only on the first deployment and not on
+every restart. The app itself runs with `HITRAN_OFFLINE=1`, which means that it never downloads
+anything: a search outside 2000-9000 cm⁻¹ is refused with a message. Finally, the retrieval date
+is stored with each line list and shown at the bottom of the page.
 
 ```
 docker compose up        # -> http://localhost:8501 (health check: /health)
 ```
 
-Releases (`.github/workflows/publish-container.yml`): every push to `main` builds the image
-and deploys it to the dev site (EPFL network/VPN only) within ~5 min; a version tag such as
-`1.0.0` (`git tag 1.0.0 && git push origin 1.0.0`) deploys it to the public site, once approved.
+Releases (`.github/workflows/publish-container.yml`): every push to `main` builds the image and
+deploys it to the dev site (EPFL network or VPN only) within about 5 minutes. Then, a version tag
+such as `1.0.0` (`git tag 1.0.0 && git push origin 1.0.0`) deploys it to the public site, once
+approved.
 
-- **Parallel searches.** HAPI keeps its state in globals, so concurrent searches in one
-  process would overwrite each other's tables. Each search runs in its own worker process
-  (`hitran_tool/worker.py`), at most `MAX_PARALLEL_SEARCHES` at once (default 2, set with
-  `docker run -e`); further searches wait in line. Identical searches are served from
-  the app's cache without recomputing. Sizing: ~0.5 GB RAM and one CPU core per worker,
-  plus the server itself (~70 MB idle, more with many visitors and cached results); a search takes ~10 s on a 7 cm^-1 range, ~2 min on
-  the full 2000-9000 cm^-1.
-- **`app.py` starts the server only under `if __name__ == "__main__"`**: worker
-  processes are started with `spawn`, which re-imports the main script, and must not start
-  the server.
-- **Dependencies** are pinned in `uv.lock`. This project sits in a uv workspace on the
-  author's machine, so a plain `uv lock` here updates the workspace's lock, not this one:
-  regenerate it from a copy of `pyproject.toml` + `README.md` outside the workspace.
+- **Parallel searches.** HAPI keeps its state in global variables, so two searches in the same
+  process would overwrite each other's tables. For this reason, each search runs in its own worker
+  process (`hitran_tool/worker.py`), with at most `MAX_PARALLEL_SEARCHES` at once (2 by default,
+  set with `docker run -e`); further searches wait in line. In addition, identical searches are
+  served from the cache of the app without computing them again. As a rough size, count about
+  0.5 GB of RAM and one CPU core per worker, plus the server itself (about 70 MB when idle, more
+  with many visitors and cached results).
+- **`app.py` starts the server only under `if __name__ == "__main__"`.** Indeed, the worker
+  processes start with `spawn`, which imports the main script again, and they must not start the
+  server.
+- **Dependencies** are pinned in `uv.lock`. Note that this project sits in a uv workspace on the
+  author's machine, so a plain `uv lock` here updates the lock of the workspace, not this one.
+  Therefore, regenerate it from a copy of `pyproject.toml` and `README.md` outside the workspace.
 
-## Inputs (`TargetSpecies` + `SearchConfig`)
+## Inputs (`TargetSpecies` and `SearchConfig`)
 
-- Targets: list of `TargetSpecies(name, mole_fraction, iso_id=1, abundance=None)` -- one per gas
-  that must be simultaneously detectable (use `ppm_to_fraction`/`percent_to_fraction` to convert).
-  Isotopologues are separate targets: `TargetSpecies("CH4", 10e-6, iso_id=2)` is 13CH4 in 10 ppm of
-  CH4 -- `mole_fraction` is always the whole molecule's, HITRAN's natural abundance gives the
-  isotopologue's share (override with `abundance`, e.g. to simulate another d13C).
-- `background`: `{molecule: mole_fraction}` interferers, e.g. `load_background("atm_standard.csv")`.
-- `L_cm`: the instrument's real, fixed path length (cm) -- an input, not something the tool solves
-  for (this is a calibration tool for an existing/known setup, not an instrument-design tool). For
-  a ringdown cavity, `L_cm = c * ringdown_lifetime`.
-- Search range `sigma_min`/`sigma_max` (cm^-1), temperature `T` (K), pressure `P` (atm) -- P matters
-  a lot: at 1 atm, collisional broadening alone can eat most of a narrow `delta_sigma` window
-  (see Known limitations).
-- `proxy_cutoff`: a line counts as "strong" if its PROXY intensity (sw * n_total(P,T) *
-  mole_fraction, cm^-2, default 1e-12) is >= this. Filtering on the proxy rather than raw HITRAN
-  sw puts every species on the same footing regardless of concentration -- a raw-sw cutoff shared
-  across a 1 ppm trace gas and 30% H2O isn't comparable (a "weak" H2O line still out-absorbs a
-  "strong" N2O one). A per-species-relative cutoff doesn't work either: CH4/N2O have much
-  stronger fundamental bands elsewhere in a wide search range than in a combination-band region,
-  which made weaker (but still real) regions vanish entirely when compared to that species' own
-  global best line.
-- `delta_sigma`: window width (cm^-1), a real hardware constraint (e.g. a DFB laser's current-tuning
-  range), default 0.35 -- NOT auto-derived.
-- `n_separation`: required gap between every PAIR of targets, in units of the larger of the two lines' Voigt FWHM -- a hard filter.
-- `window_transmission_min`: optional saturation filter on the total I/I0 anywhere in the window
-  (default 0 = off).
-- `transmission_min`/`transmission_max`: acceptable `I/I0 = exp(-alpha*L_cm)` range (default 0.80-0.95, i.e. 5-20% attenuation)
-  -- flags `CombinedWindowResult.transmission_ok` per species, reported in the output but NOT
-  filtered on (so a run always returns its best candidates, even when none reach this range).
-- `spectrum_snr`/`snr_min`: detection limit. If `spectrum_snr` is set, the weakest acceptable
-  absorption is `snr_min / spectrum_snr` (same rule for every species) and replaces
-  `transmission_max` -- `run.py` uses 1000 and 10, i.e. 1%.
-- `pick_lines_for_range` (default True): pick each gas's line/peak by fit to the absorption range
-  rather than by strength (False = strongest line, the original trace-gas behaviour).
-- `rank_by_interference` (`filter` | `none` | `tiebreak` | `score`, default `filter`),
-  `interference_max` (default 5%), `interference_weight`: how interference enters the selection
-  -- see `SearchConfig` in `windows.py`. `filter` uses the full reported interference (background
-  CSV included); `tiebreak`/`score` need it for every candidate, so they use the other targets and
-  the targets' isotopologues only.
-- `temperature_stability_K` (default 0.1 K), `ratio_precision` (default 1e-3): flag for the isotope
-  ratio T sensitivity.
-- `max_windows`: how many ranked windows to return.
-- `max_stage1_candidates`: cap on how many Stage-1 candidates get the expensive Stage-2 treatment (default 200).
-- `wavenumber_step`: stage-2 grid step (default 0.002 cm^-1) -- peak tops are refined between grid
-  points (checked against a 2e-5 cm^-1 grid: within 0.02%), so it mostly shapes the plotted curves.
-- `temperature_step_K`/`temperature_steps`: T sweep for the sensitivity check (default +1 K x 5).
+- **Targets**: a list of `TargetSpecies(name, mole_fraction, iso_id=1, abundance=None)`, one for
+  each gas that must be measured (use `ppm_to_fraction` or `percent_to_fraction` to convert).
+  Isotopologues are separate targets. For example, `TargetSpecies("CH4", 10e-6, iso_id=2)` is 13CH4
+  in 10 ppm of CH4: `mole_fraction` is always that of the whole molecule, and HITRAN's natural
+  abundance gives the share of the isotopologue. You can override it with `abundance`, for example
+  to simulate another δ13C.
+- **`background`**: the interferers as `{molecule: mole_fraction}`, for example
+  `load_background("atm_standard.csv")`.
+- **`L_cm`**: the real, fixed path length of the instrument (cm). It is an input, and not something
+  the tool optimises, since we assume an existing or known setup. For a ring-down cavity,
+  `L_cm = c * ringdown_lifetime`.
+- **Search range** `sigma_min`/`sigma_max` (cm⁻¹), temperature `T` (K) and pressure `P` (atm). The
+  pressure matters a lot: at 1 atm, collisional broadening alone can fill most of a narrow window
+  (see the limitations below).
+- **`proxy_cutoff`**: a line counts as "strong" if its estimated intensity (`sw * n_total(P,T) *
+  mole_fraction`, cm⁻², 1e-12 by default) is at least this value. We filter on this estimate
+  rather than on the raw HITRAN `sw`, because it puts every species on the same footing whatever
+  its concentration. Indeed, a raw-`sw` cutoff is not comparable between a 1 ppm trace gas and 30 %
+  of H2O, since a "weak" H2O line still absorbs more than a "strong" N2O one. On the other hand, a
+  cutoff relative to each species does not work either: CH4 and N2O have much stronger bands
+  elsewhere in a wide range, so weaker but real regions would disappear.
+- **`delta_sigma`**: the width of the window (cm⁻¹), a real hardware constraint such as the
+  current-tuning range of a DFB laser (0.35 by default, never derived automatically).
+- **`n_separation`**: the required gap between every pair of targets, in units of the larger of
+  their two Voigt FWHM. It is a hard filter.
+- **`transmission_min`/`transmission_max`**: the acceptable `I/I0 = exp(-alpha * L_cm)` range (0.80 to
+  0.95 by default, i.e. 5 to 20 % absorption). We rank on it, but we never filter on it, so a run
+  always returns its best candidates, even when none reaches this range.
+- **`spectrum_snr`/`snr_min`**: the lowest absorption measured reliably. If `spectrum_snr` is set,
+  this absorption is `snr_min / spectrum_snr`, the same for every species, and it replaces
+  `transmission_max`. For example, `run.py` uses 1000 and 10, i.e. 1 %.
+- **`window_transmission_min`**: the optional saturation filter on the total I/I0 anywhere in the
+  window (0 by default, i.e. off).
+- **`pick_lines_for_range`** (True by default): choose the line or peak of each gas by how well it
+  fits the absorption range, rather than by its strength (False gives the strongest line, as in the
+  first version).
+- **`rank_by_interference`** (`filter` by default, or `none`, `tiebreak`, `score`),
+  **`interference_max`** (5 % by default) and **`interference_weight`**: how the interference
+  enters the selection (see `SearchConfig` in `windows.py`). `filter` uses the full interference,
+  background included. However, `tiebreak` and `score` need it for every candidate, so they only use
+  the other targets and the isotopologues of the targets.
+- **`temperature_stability_K`** (0.1 K by default) and **`ratio_precision`** (1e-3 by default): the
+  flag on the temperature sensitivity of isotope ratios.
+- **`max_windows`**: how many ranked windows to return.
+- **`max_stage1_candidates`**: how many stage-1 candidates get the expensive stage-2 treatment (200
+  by default).
+- **`wavenumber_step`**: the grid step of stage 2 (0.002 cm⁻¹ by default). Since we refine the tops
+  of the peaks between grid points (checked against a 2e-5 cm⁻¹ grid: within 0.02 %), this step
+  mostly shapes the plotted curves.
+- **`temperature_step_K`/`temperature_steps`**: the temperature sweep of the sensitivity check (+1 K,
+  5 times, by default).
 
-## Key physics/unit points (see module docstrings for detail)
+## Key points of physics and units
 
-- **Doppler broadening depends on T and mass only, not on pressure.** It's a
-  separate, independent mechanism from collisional (pressure) broadening; the
-  two combine into a Voigt profile, not a sum. (`broadening.py`)
-- **HITRAN's `gamma_air`/`gamma_self` are half-widths (HWHM)** at 296 K, 1 atm;
-  FWHM = 2x that, scaled to (T, P) via HAPI's own `EnvironmentDependency_Gamma0`.
-- **Absorption coefficient needs the absorber's own number density, not the
-  total gas density.** HAPI's `absorptionCoefficient_Voigt(..., HITRAN_units=False)`
-  scales by the *total* number density from the ideal gas law (i.e. assumes
-  the absorber is 100% of the gas). For a trace species at mole fraction x,
-  the result must still be multiplied by x -- this is done once, explicitly,
-  in `spectrum.py`, and is exactly the unit trap a naive `alpha = N*S*sigma(nu)`
-  implementation falls into for ppm-level species.
-- **Line wings are summed out to 5 cm^-1**, not HAPI's default 50 half-widths
-  (~0.3 cm^-1 at 30 mbar): the wing of a saturated neighbour (e.g. HDO at
-  30% H2O) cut there is still as strong as a ppm-level target. (`spectrum.py`)
-- All wavenumber-based quantities are handled directly in cm^-1 -- the
-  `dnu/nu = dlambda/lambda = dsigma/sigma` identity in the original notes is a
-  tautology (all three ratios are the same number), not three separate
-  quantities to compute.
+- **The Doppler width depends on T and on the mass only, not on pressure.** It is a separate
+  mechanism from collisional (pressure) broadening, and the two combine into a Voigt profile, not
+  into a sum (`broadening.py`).
+- **HITRAN's `gamma_air` and `gamma_self` are half widths (HWHM)** at 296 K and 1 atm. Therefore,
+  the FWHM is twice that value, scaled to (T, P) with HAPI's own `EnvironmentDependency_Gamma0`.
+- **The absorption coefficient needs the number density of the absorber itself, not that of the
+  whole gas.** Indeed, HAPI's `absorptionCoefficient_Voigt(..., HITRAN_units=False)` scales by the
+  *total* number density from the ideal gas law, as if the absorber were 100 % of the gas. For a
+  trace species at mole fraction x, we must therefore still multiply the result by x. We do this
+  once, explicitly, in `spectrum.py`; otherwise, a gas at 10 ppm would come out 10⁵ times too strong.
+- **We sum the line wings out to 5 cm⁻¹**, and not to HAPI's default of 50 half widths (about
+  0.3 cm⁻¹ at 30 mbar). Indeed, the wing of a saturated neighbour (for example HDO at 30 % of H2O)
+  cut there is still as strong as a ppm-level target (`spectrum.py`).
 
-## What's implemented / deferred
+## Limitations
 
-Implemented: two-stage search (cheap proxy pass, then real Voigt spectra only
-on survivors), pairwise target-separation check (hard filter, cheap analytic
-FWHM), transmission at the instrument's real path length (reported, not
-filtered), isotopologues as separate targets, background + isotopologue
-interference check and temperature sensitivity per window (both reported,
-not ranked on), per-window plots with each target's selected line marked,
-other in-range lines of each target (with their own T sensitivity), and the
-limit concentration of every background gas before the window fails the
-interference limit.
-
-Deliberately deferred: ranking on interference or T sensitivity (only the
-saturation filter uses the interferers), T sensitivity of the interference
-itself, P sensitivity.
-
-## Known limitations to revisit
-
-- `P` (cell/cavity pressure) has a first-order effect on whether anything can
-  be found at all: at 1 atm, collisional broadening widens lines enough that
-  3 species can't fit pairwise-separated inside a 0.35 cm^-1 window. `run.py`
-  uses 30 mbar, the confirmed SubOcean value.
-- Stage 1 only knows the targets: it can propose windows next to a strong
-  line of a non-target (e.g. HDO at 30% H2O). The saturation filter removes
-  the worst ones afterwards, but the search itself isn't steered away.
-- The saturation filter also applies to the targets' own lines: a target
-  absorbing more than 50% (I/I0 < 0.5) removes the window, even though the
-  per-target transmission range is otherwise only flagged.
-- Isotopologue pairs: the ranking prefers each species' strongest line, so
-  a minor isotopologue (e.g. 13CH4, ~1%) ends up ~100x weaker than the main
-  one -- nothing yet looks for pairs of lines with comparable absorption.
-- Interferers are reported, not used in the search: a window badly
-  overlapped by e.g. CO2 still ranks as high as a clean one.
-- Lines are only included within 5 cm^-1 around a window: a window at the
-  very edge of `[sigma_min, sigma_max]` misses wings from lines beyond it.
+- **The pressure** of the cell has a first-order effect on whether a window exists at all. For
+  example, at 1 atm, collisional broadening widens the lines so much that three species cannot fit,
+  separated, inside a 0.35 cm⁻¹ window. For this reason, `run.py` uses 30 mbar, the real value of
+  SubOcean.
+- **Stage 1 only knows the targets.** As a result, it can propose windows next to a strong line of
+  a non-target (for example HDO at 30 % of H2O). The interference filter removes those whose
+  interference is too high afterwards, but the search itself is not steered away from them.
+- **The rank of windows that all meet the criteria is not a measure of their quality.** When every
+  target is in the absorption range, windows tie and keep the order of stage 1, which only reflects
+  the margin of their weakest line.
+- **The search ignores the hardware**, such as which lasers and cavity mirrors exist at a given
+  wavelength. Therefore, the user brings these constraints in by restricting the search range.
+- **We only include lines within 5 cm⁻¹ around a window.** As a result, a window at the very edge
+  of `[sigma_min, sigma_max]` misses the wings of lines beyond it.
 
 ## Which change matters? (`compare_variants.py`)
 
-`uv run compare_variants.py` reruns the validation case adding this project's
-changes one at a time (and the interference-ranking options), and prints which
-windows enter/leave the top 10 at each step -- see its docstring. Results in
-`results/variants*.csv`.
+`uv run compare_variants.py` reruns the validation case, adding the changes of this project one at
+a time (and the interference-ranking options). At each step, it prints which windows enter or leave
+the top 10 (see its docstring). The results are in `results/variants*.csv`.
 
 ## Validation
 
-The project's reference case (from the supervisor): CH4 (10 ppm), N2O (1 ppm),
-H2O (30%), `L_cm` = 7.5 km (`c * 25 us` ringdown lifetime, an OF-CEAS cavity),
-P = 30 mbar, T = 40 C, `delta_sigma` = 0.55 cm^-1, detection limit 1%
-(SNR 10 on a spectrum SNR of 1000), interference filter at 5%.
+The reference case of the project, from the supervisors, is the following: CH4 (10 ppm), N2O
+(1 ppm) and H2O (30 %), `L_cm` = 7.5 km (`c * 25 µs` ring-down time, an OF-CEAS cavity), P =
+30 mbar, T = 40 °C, `delta_sigma` = 0.55 cm⁻¹, lowest absorption 1 % (SNR 10 on a spectrum SNR of
+1000), and an interference limit of 5 %.
 
-- Searching blindly over 2000-9000 cm^-1, all top-10 windows have the three
-  gases in range; the real SubOcean window (4398.15 cm^-1, inside the window
-  found at 4398.00) is #7.
-- Searching only the tuning range of the SubOcean DFB laser (7 cm^-1 around
-  4398.15), it's #1 -- see `studies/subocean_high_ch4.py`.
+- First, searching over 2000-9000 cm⁻¹ without any hint, the three gases are in range in all the
+  top-10 windows, and the real SubOcean window (4398.15 cm⁻¹, inside the window found at 4398.00)
+  comes 7th.
+- Then, searching only the tuning range of the SubOcean DFB laser (7 cm⁻¹ around 4398.15), it comes
+  1st, and it is the only window returned (`studies/subocean_validation.py`).
 
 ## Studies (`studies/`)
 
-- `subocean_high_ch4.py`: same instrument, CH4 at 10 / 1000 / 10000 ppm within
-  the DFB's 7 cm^-1. At 10 ppm the SubOcean window is #1. At 1000 ppm and
-  above no window passes: CH4 itself is measurable (weaker lines, I/I0
-  0.83-0.94), but CH4 and 13CH4 absorb under every N2O and H2O peak
-  (interference >= ~60% in the best window, often >1000%; still >= 28% on
-  H2O even without N2O as a target).
-- `swis_water_isotopes.py`: SWIS, H2(16)O + H2(18)O + HDO in 100% water vapour,
-  L = 4.5 km (15 us ring-down), everything else SubOcean's, at 30 / 10 / 5 mbar
-  (SWIS's pressure isn't known yet). At 30 mbar no window passes: the
-  pressure-broadened H2(16)O wings put HDO and H2(18)O over 5% interference.
-  At 10 mbar 2 windows pass, at 5 mbar 5; the best is 4175.1 cm^-1 (all three
-  at 8-15% absorption, interference <= 1.5%), but its isotope ratios move by
-  2-3 permil per 0.1 K. The counts at 10 and 5 mbar depend on
-  `max_stage1_candidates` (2000 instead of 200: 5 mbar -> 10 windows, 10 mbar
-  -> 5, none with all three in range, the two above being replaced by
-  neighbouring candidates in the stage-1 dedup); 30 mbar stays at 0. Figures:
-  `uv run docs/make_study_figures.py` -> `docs/study_a.png`, `docs/study_a_ch4.png`
-  (the SubOcean window at the three CH4 levels), `docs/study_b.png`,
-  `docs/study_b_pressure.png` (the 4175.1 window at the three pressures).
+- `subocean_validation.py`: the validation case above, with the figure and the table of the report.
+- `subocean_high_ch4.py`: the same instrument, with CH4 at 10, 1000 and 10000 ppm, within the 7 cm⁻¹
+  of the DFB laser. At 10 ppm, the SubOcean window is 1st. However, at 1000 ppm and above, no window
+  passes. Indeed, CH4 itself is measurable (on weaker lines, I/I0 0.83-0.94), but CH4 and 13CH4
+  absorb under every N2O and H2O peak (interference of at least about 60 % in the best window,
+  often above 1000 %; and still at least 28 % on H2O, even without N2O as a target).
+- `n2o_isotopes.py` and `n2o_report_figure.py`: the isotopologues of N2O (446, 456, 546, 448) in
+  ambient air, with the SubOcean instrument. No window measures the four of them together, but the
+  site preference (446, 456, 546) passes at 2187.79 cm⁻¹ and 18O (446, 448) at 2195.95 cm⁻¹.
+- `swis_water_isotopes.py`: SWIS, with H2(16)O, H2(18)O and HDO in 100 % water vapour, L = 4.5 km
+  (15 µs ring-down), and everything else as for SubOcean, at 30, 10 and 5 mbar, since the pressure
+  of SWIS is not known yet. At 30 mbar, no window passes, because the pressure-broadened wings of
+  H2(16)O put HDO and H2(18)O above 5 % of interference. On the other hand, 2 windows pass at
+  10 mbar and 5 at 5 mbar. The best one is at 4175.1 cm⁻¹ (all three at 8-15 % absorption,
+  interference at most 1.5 %), but its isotope ratios move by 2-3 ‰ per 0.1 K. Note that the counts
+  at 10 and 5 mbar depend on `max_stage1_candidates`: with 2000 instead of 200, we get 10 windows at
+  5 mbar and 5 at 10 mbar, but none with all three in range, since the two windows above are
+  replaced by neighbouring candidates in the deduplication of stage 1. At 30 mbar, it stays at 0.
+  Figures: `uv run docs/make_study_figures.py` -> `docs/study_a.png`, `docs/study_a_ch4.png` (the
+  SubOcean window at the three CH4 levels), `docs/study_b.png`, `docs/study_b_pressure.png` (the
+  4175.1 window at the three pressures).
+- `oasis_comparison.py`: the comparison with OASIS of the report (its recommended windows for the
+  SubOcean gases, and one spectrum computed by both tools).
