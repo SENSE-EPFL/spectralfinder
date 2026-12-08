@@ -2,12 +2,12 @@
 
     uv run docs/slides/make_figures.py
 
-- sketch_A..G.png: the explanatory sketches of docs/make_workflow.py, re-rendered
-  at slide size with bigger text and without their titles (the slide gives them).
+- sketch_A..G.png: the explanatory sketches of docs/make_workflow.py, drawn again at the size of
+  a slide, with bigger text and without their titles, since the slide gives them.
 - subocean_window.png: the real SubOcean window as the code finds it (10 ppm CH4,
   DFB tuning range), with each gas's selected peak and the main interferers.
-- high_ch4.png: optical depth over the DFB range with CH4 at 10 and 1000 ppm,
-  N2O and H2O -- why no window survives at high methane.
+- high_ch4.png: optical depth over the DFB range with CH4 at 10 and 1000 ppm, N2O and H2O, to
+  show why no window survives at high methane.
 - hero.png: a dark, decorative version of the real spectrum for the title slide.
 """
 import contextlib
