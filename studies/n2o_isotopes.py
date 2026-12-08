@@ -34,6 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 
 import run  # noqa: E402  (settings of the SubOcean instrument and background air)
 from hitran_tool import TargetSpecies, find_combined_windows, ppm_to_fraction  # noqa: E402

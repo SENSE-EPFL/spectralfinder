@@ -33,8 +33,8 @@ We reproduce the earlier steps on the CURRENT code, by switching the later featu
 (monkeypatching the internals of windows.py and spectrum.py). The only exception is V0, which
 runs the original commit itself, in a temporary git worktree.
 
-    uv run compare_variants.py              # everything
-    uv run compare_variants.py V9 RA RB RC  # only these variants
+    uv run studies/compare_variants.py              # everything
+    uv run studies/compare_variants.py V9 RA RB RC  # only these variants
 
 The script prints a rank matrix (one row per window, one column per variant) and writes
 results/variants.csv. It takes about 25 min, since from V4 onwards the interferers are computed.
@@ -55,8 +55,11 @@ import time
 from math import exp, log10
 from pathlib import Path
 
-import run
-from hitran_tool import find_combined_windows, spectrum, windows
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the repository
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))  # run.py
+
+import run  # noqa: E402
+from hitran_tool import find_combined_windows, spectrum, windows  # noqa: E402
 
 ORIGINAL_COMMIT = "f6aaf57"
 N_RANKED = 30  # windows ranked per variant, deeper than 10 so that we can locate the reference window
@@ -64,7 +67,7 @@ TOP = 10  # what we compare
 REFERENCE = 4398.15  # the real SubOcean CH4-N2O window, cm^-1
 SAME_WINDOW = 0.05  # cm^-1: windows of two variants with closer centres are "the same window"
 
-REPO = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parent.parent  # the repository
 
 # ---------------------------------------------------------------- V0 --------
 

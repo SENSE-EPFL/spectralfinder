@@ -2,10 +2,10 @@
 
     uv run app.py
 
-It uses the same engine as run.py (hitran_tool.find_combined_windows). We kept it simple on
+It uses the same engine as scripts/run.py (hitran_tool.find_combined_windows). We kept it simple on
 purpose: only the essential parameters are on the page, while the others keep their
 recommended values (separation of 3 widths, interference filter, line picked for its
-absorption, no saturation filter) and can be set in run.py. Outside 2000-9000 cm-1, we first
+absorption, no saturation filter) and can be set in scripts/run.py. Outside 2000-9000 cm-1, we first
 download the lines (several minutes), and then keep them in data/. However, with
 HITRAN_OFFLINE=1 (the public server, see Dockerfile), we never download anything, and only
 use data/.
@@ -33,7 +33,6 @@ import zipfile
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -43,15 +42,14 @@ from dash.dash_table.Format import Format, Scheme
 from hitran_tool import SearchConfig, TargetSpecies, saving, worker
 from hitran_tool.lines import retrieval_dates
 from hitran_tool.report import conc, save_results_csv
-from hitran_tool.species import NAME_TO_ID, _ALIASES, isotopologue_ids, isotopologue_name, load_background
+from hitran_tool.species import ATM_STANDARD_CSV, NAME_TO_ID, _ALIASES, isotopologue_ids, isotopologue_name, load_background
 
-ROOT = Path(__file__).resolve().parent
 UNITS = {"ppm": 1e-6, "ppb": 1e-9, "%": 1e-2}
 # The background gases go from 1e-15 to 0.8, so we also need ppt. Each one is shown in the unit
 # that conc() would use.
 BACKGROUND_UNITS = {"%": (1e-2, 1e-3), "ppm": (1e-6, 1e-6), "ppb": (1e-9, 1e-9), "ppt": (1e-12, 0.0)}
 # in alphabetical order, so that a gas is easy to find in the background table
-STANDARD_BACKGROUND = sorted(load_background(ROOT / "atm_standard.csv").items(), key=lambda b: b[0].lower())
+STANDARD_BACKGROUND = sorted(load_background(ATM_STANDARD_CSV).items(), key=lambda b: b[0].lower())
 # Gas menus: we use the usual spelling of the ions (NO+, H3+), and not that of HAPI (NOp, H3p).
 # Indeed, atm_standard.csv writes NO+, and a value missing from the menu showed as an empty cell.
 _SPELLING = {hapi_name: usual for usual, hapi_name in _ALIASES.items()}

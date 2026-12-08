@@ -27,6 +27,7 @@ import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 sys.path.insert(0, str(ROOT / "studies"))
 
 import n2o_isotopes as study  # noqa: E402

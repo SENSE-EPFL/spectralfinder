@@ -53,7 +53,7 @@ uv run app.py
 or run the search from a script:
 
 ```
-uv run run.py
+uv run scripts/run.py
 ```
 
 ### The web interface (`app.py`)
@@ -68,16 +68,16 @@ range of a laser. Indeed, the search time grows with the number of lines in the 
 of thousands of cm⁻¹ takes minutes; the page warns above 500 cm⁻¹. Note also that "absorption"
 means 1 − T, and not the absorbance −log₁₀ T.
 
-The background gases come from `atm_standard.csv` by default. However, you can edit them in the
+The background gases come from `hitran_tool/atm_standard.csv` by default. However, you can edit them in the
 page, for example to change a concentration or to add or remove a gas for an unusual
 environment. Finally, you can save a whole simulation (one JSON file with the parameters, the
 background gases and every result, spectra included, see `hitran_tool/saving.py`) and reopen it
 later without searching again. Its tables can also be downloaded as a zip of the CSV files listed
 below, plus `background.csv`.
 
-### The script (`run.py`)
+### The script (`scripts/run.py`)
 
-To change what `run.py` searches, edit the parameters at its top: the target species and their
+To change what `scripts/run.py` searches, edit the parameters at its top: the target species and their
 concentrations, the search range, and the real numbers of the instrument (`L_cm`, the path length;
 `delta_sigma`, the laser scan width; `P`, the cell pressure). The script then prints a ranked
 table and saves one zoomed plot per window under `window_details/`. The first time, it downloads
@@ -127,7 +127,7 @@ Therefore, we search in two stages (see the docstring of `hitran_tool/windows.py
   (targets and all interferers) must stay above `window_transmission_min`. In any case, we always
   report the lowest value.
 - **Diagnostics** (final windows only, reported but not used for the ranking):
-  - *Interferers* (`interference.py`). We add every background molecule of `atm_standard.csv` at its
+  - *Interferers* (`interference.py`). We add every background molecule of `hitran_tool/atm_standard.csv` at its
     standard concentration, each isotopologue separately, and the minor isotopologues of the
     targets at the concentration of the target. For each target, the interference is the sum of the
     absorption of every other species at its peak (interferers *and* the other targets), divided by
@@ -160,15 +160,16 @@ Therefore, we search in two stages (see the docstring of `hitran_tool/windows.py
   (selected peak of each target circled and labelled, strongest interferers overlaid).
 - `hitran_tool/saving.py`: saves and reopens a whole simulation (inputs and results) as JSON.
 - `hitran_tool/worker.py`: runs one search in a separate process (the process pool of the app).
-- `atm_standard.csv`: standard atmospheric mole fractions, used as background interferers.
+- `hitran_tool/atm_standard.csv`: standard atmospheric mole fractions, used as background interferers.
 - `app.py`: the Dash web interface (`uv run app.py`).
-- `prefetch.py`: fills `data/` with every molecule over 2000-9000 cm⁻¹ (run when the container
+- `scripts/run.py`: runs one search from a script (the validation case).
+- `scripts/prefetch.py`: fills `data/` with every molecule over 2000-9000 cm⁻¹ (run when the container
   starts).
 
 ## Deployment (public web application)
 
 As the HITRAN team asked, the Docker image (`Dockerfile`) holds no HITRAN data. Instead, when the
-container starts, `prefetch.py` downloads from HITRANonline the line lists that are not in `data/`
+container starts, `scripts/prefetch.py` downloads from HITRANonline the line lists that are not in `data/`
 yet, with one request per molecule (59 in all, about 410 MB), and then the app starts. Therefore,
 mount a volume on `/app/data`, so that the download happens only on the first deployment and not on
 every restart. The app itself runs with `HITRAN_OFFLINE=1`, which means that it never downloads
@@ -207,7 +208,7 @@ approved.
   abundance gives the share of the isotopologue. You can override it with `abundance`, for example
   to simulate another δ13C.
 - **`background`**: the interferers as `{molecule: mole_fraction}`, for example
-  `load_background("atm_standard.csv")`.
+  `load_background(ATM_STANDARD_CSV)`.
 - **`L_cm`**: the real, fixed path length of the instrument (cm). It is an input, and not something
   the tool optimises, since we assume an existing or known setup. For a ring-down cavity,
   `L_cm = c * ringdown_lifetime`.
@@ -230,7 +231,7 @@ approved.
   always returns its best candidates, even when none reaches this range.
 - **`spectrum_snr`/`snr_min`**: the lowest absorption measured reliably. If `spectrum_snr` is set,
   this absorption is `snr_min / spectrum_snr`, the same for every species, and it replaces
-  `transmission_max`. For example, `run.py` uses 1000 and 10, i.e. 1 %.
+  `transmission_max`. For example, `scripts/run.py` uses 1000 and 10, i.e. 1 %.
 - **`window_transmission_min`**: the optional saturation filter on the total I/I0 anywhere in the
   window (0 by default, i.e. off).
 - **`pick_lines_for_range`** (True by default): choose the line or peak of each gas by how well it
@@ -272,7 +273,7 @@ approved.
 
 - **The pressure** of the cell has a first-order effect on whether a window exists at all. For
   example, at 1 atm, collisional broadening widens the lines so much that three species cannot fit,
-  separated, inside a 0.35 cm⁻¹ window. For this reason, `run.py` uses 30 mbar, the real value of
+  separated, inside a 0.35 cm⁻¹ window. For this reason, `scripts/run.py` uses 30 mbar, the real value of
   SubOcean.
 - **Stage 1 only knows the targets.** As a result, it can propose windows next to a strong line of
   a non-target (for example HDO at 30 % of H2O). The interference filter removes those whose
@@ -285,9 +286,9 @@ approved.
 - **We only include lines within 5 cm⁻¹ around a window.** As a result, a window at the very edge
   of `[sigma_min, sigma_max]` misses the wings of lines beyond it.
 
-## Which change matters? (`compare_variants.py`)
+## Which change matters? (`studies/compare_variants.py`)
 
-`uv run compare_variants.py` reruns the validation case, adding the changes of this project one at
+`uv run studies/compare_variants.py` reruns the validation case, adding the changes of this project one at
 a time (and the interference-ranking options). At each step, it prints which windows enter or leave
 the top 10 (see its docstring). The results are in `results/variants*.csv`.
 

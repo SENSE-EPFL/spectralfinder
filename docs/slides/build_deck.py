@@ -4,7 +4,7 @@
     uv run --with python-pptx docs/slides/build_deck.py
 
 The "what changed" slide reads the effect of each correction from the newest
-results/variants*.csv (uv run compare_variants.py V0 ... V9), not typed in by hand.
+results/variants*.csv (uv run studies/compare_variants.py V0 ... V9), not typed in by hand.
 """
 import csv
 from pathlib import Path
@@ -189,7 +189,7 @@ def comparison():
     {variant: rank of the SubOcean window or None}."""
     order = ["V0"] + list(STEP_LABELS)
     top = {}
-    # the newest results/variants*.csv that has every step (uv run compare_variants.py [V0 ... V9])
+    # the newest results/variants*.csv that has every step (uv run studies/compare_variants.py [V0 ... V9])
     for path in sorted((ROOT / "results").glob("variants*.csv"), key=lambda p: p.stat().st_mtime, reverse=True):
         top = {}
         for r in csv.DictReader(open(path)):
@@ -349,7 +349,7 @@ s = content_slide(6, "Le code · qui fait quoi",
                   "Deux façons de lancer, un moteur en huit fichiers, des sorties",
                   "Le plus simple pour tester : l'interface, « uv run streamlit run app.py », qui s'ouvre dans "
                   "le navigateur — gaz et isotopes, instrument, plage, critères, puis le tableau des fenêtres et "
-                  "le spectre interactif de chacune. Sinon, modifier run.py et lancer « uv run run.py ». Le moteur est le dossier hitran_tool : les fichiers sont dans "
+                  "le spectre interactif de chacune. Sinon, modifier run.py et lancer « uv run scripts/run.py ». Le moteur est le dossier hitran_tool : les fichiers sont dans "
                   "l'ordre du workflow, windows.py est le cœur (étapes 1 et 2, classement, filtres). Les raies "
                   "HITRAN sont téléchargées une seule fois puis gardées dans data/.")
 MONO = "Courier New"
@@ -400,7 +400,7 @@ for ax in (3.95, 9.74):
 text(s, 0.6, 6.6, 12.1, 0.35, [[("Pour l'utiliser : ", {"bold": True, "color": TEAL}),
                                 ("uv run streamlit run app.py", {"font": MONO, "bold": True}),
                                 ("  (interface dans le navigateur), ou modifier run.py puis  ", {}),
-                                ("uv run run.py", {"font": MONO, "bold": True})]], size=13.5)
+                                ("uv run scripts/run.py", {"font": MONO, "bold": True})]], size=13.5)
 
 # 7 -- what changed, and what it changes ------------------------------------------------------
 changed, ref = comparison()

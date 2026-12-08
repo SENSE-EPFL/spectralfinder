@@ -427,7 +427,7 @@ def find_combined_windows(targets: list, config: SearchConfig,
     targets: list of TargetSpecies. Two isotopologues of one molecule are two targets (same
       name, different iso_id).
     background: {molecule: mole_fraction} of the background gases to check as interferers
-      (for example species.load_background('atm_standard.csv')); with None, we skip this
+      (for example species.load_background(species.ATM_STANDARD_CSV)); with None, we skip this
       check. In any case, we always check the minor isotopologues of the targets.
 
     STAGE 1 (cheap, over the whole range):

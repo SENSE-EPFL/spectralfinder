@@ -27,6 +27,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 sys.path.insert(0, str(ROOT / "studies"))
 
 import subocean_high_ch4 as study_a  # noqa: E402  (each study's settings)

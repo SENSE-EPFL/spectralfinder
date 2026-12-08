@@ -20,6 +20,9 @@ from pathlib import Path
 
 import hapi
 
+# Standard atmospheric composition, used by default as the background gases (see the README).
+ATM_STANDARD_CSV = Path(__file__).resolve().parent / "atm_standard.csv"
+
 
 def _build_name_to_id() -> dict:
     mapping = {}

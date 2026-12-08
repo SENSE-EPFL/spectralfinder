@@ -26,6 +26,7 @@ import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 
 import run  # noqa: E402  (the SubOcean case: targets, config, background)
 from hitran_tool import find_combined_windows  # noqa: E402

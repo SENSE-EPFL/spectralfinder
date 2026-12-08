@@ -4,7 +4,7 @@ in hitran_tool/windows.py for the two-stage algorithm, and for how it differs fr
 each gas separately.
 
 Edit the parameters below, and then run:
-    uv run run.py
+    uv run scripts/run.py
 
 This is the validation case of the project, from the supervisors: CH4 (10 ppm), N2O (1 ppm)
 and H2O (30 %), with L_cm = c * ringdown_lifetime = 3e10 cm/s * 25e-6 s = 7.5 km (an OF-CEAS
@@ -16,7 +16,12 @@ We check against two reference answers: a first, rougher answer near 2.273 um (a
 search should find the latter, now that transmission_min/max, delta_sigma and P are confirmed
 real values rather than placeholders.
 """
-from hitran_tool import (SearchConfig, TargetSpecies, find_combined_windows, load_background,
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the repository, for hitran_tool
+
+from hitran_tool import (ATM_STANDARD_CSV, SearchConfig, TargetSpecies, find_combined_windows, load_background,
                          percent_to_fraction, ppm_to_fraction)
 from hitran_tool.report import print_combined_report, save_combined_window_details, save_results_csv
 
@@ -33,7 +38,7 @@ targets = [
 
 # Background gases, which we check as interferers in every final window (by default, a filter on
 # the interference). If a molecule is also a target, it takes the concentration of the target.
-background = load_background("atm_standard.csv")
+background = load_background(ATM_STANDARD_CSV)
 
 config = SearchConfig(
     sigma_min=2000.0,

@@ -1,6 +1,6 @@
 """Download the HITRAN lines of every molecule that the web app offers, over the range it serves.
 
-    uv run prefetch.py
+    uv run scripts/prefetch.py
 
 The public app runs with HITRAN_OFFLINE=1, which means that it never downloads anything (see
 hitran_tool/lines.py). Therefore, data/ must already cover every molecule of its menu, so the
@@ -11,7 +11,11 @@ HITRANonline request per molecule (59), which takes a while.
 """
 from __future__ import annotations
 
+import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the repository, for hitran_tool
 
 from hitran_tool.lines import ensure_lines
 from hitran_tool.species import NAME_TO_ID

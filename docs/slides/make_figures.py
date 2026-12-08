@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 sys.path.insert(0, str(ROOT / "docs"))
 
 import make_workflow as mw  # noqa: E402
