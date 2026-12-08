@@ -322,7 +322,7 @@ def scan_width_um(delta_sigma, sigma_min, sigma_max) -> str:
 WIDE_RANGE_CM = 500
 
 # "absorption" is 1 - T, not the absorbance -log10(T) chemists also call absorption
-ABSORPTION_HELP = "absorption = 1 − transmission (not the absorbance −log₁₀ T)"
+ABSORPTION_HELP = "Absorption = 1 − transmission (not the absorbance −log₁₀ T)"
 
 FIELDS = ["L_km", "delta_sigma", "P_mbar", "T_C", "sigma_min", "sigma_max", "min_abs", "max_abs",
           "interference_max", "with_background", "range_unit"]
@@ -342,8 +342,8 @@ def data_note() -> str:
     dates = retrieval_dates()
     when = "not downloaded yet" if dates is None else (
         f"retrieved on {dates[0]}" if dates[0] == dates[1] else f"retrieved between {dates[0]} and {dates[1]}")
-    return (f"Line data: HITRANonline, {when}. HITRAN is updated continuously, also between editions, "
-            "so results can change with the data version.")
+    return (f"Line data: HITRANonline, {when}. However, HITRAN is updated continuously, also between "
+            "editions, so the results can change with the version of the data.")
 
 
 # the repository's README: how to use the app, the method, how to cite SpectralFinder
@@ -352,13 +352,13 @@ README_URL = "https://github.com/SENSE-EPFL/spectralfinder#readme"
 
 def footer() -> html.Footer:
     return html.Footer([
-        html.P(["How to use SpectralFinder, the method and how to cite it: ",
+        html.P(["How to use SpectralFinder, how the method works and how to cite it: ",
                 html.A("README on GitHub", href=README_URL, target="_blank", rel="noopener")]),
         html.P(data_note()),
-        html.P("Uses HITRAN data through HAPI. Please cite:"),
+        html.P("SpectralFinder uses HITRAN data through HAPI. Therefore, please also cite:"),
         html.Ul([html.Li([text, " ", html.A(url, href=url, target="_blank")]) for text, url in CITATIONS]),
-        html.P("SpectralFinder is developed independently at EPFL. It is not developed, maintained or "
-               "endorsed by the HITRAN team."),
+        html.P("We develop SpectralFinder independently at EPFL. In other words, it is not developed, "
+               "maintained or endorsed by the HITRAN team."),
     ], className="footer")
 
 app = Dash(__name__, title="SpectralFinder")
@@ -412,8 +412,8 @@ app.layout = html.Div([
                                  help="L = c·τ (ringdown)"),
                     number_input("delta_sigma", "Scan width (cm⁻¹)", value=0.55, min_value=0.01, step=0.05,
                                  format="%g", hint=True,
-                                 help="width of one laser scan; in wavelength it depends on the wavelength, "
-                                      "shown below for the middle of the search range"),
+                                 help="Width of one laser scan. In wavelength, this width depends on the "
+                                      "wavelength, so we show it below for the middle of the search range."),
                     number_input("P_mbar", "Pressure (mbar)", value=30.0, min_value=0.01, format="%g"),
                     number_input("T_C", "Temperature (°C)", value=40.0, format="%g"),
                 ], className="pair"),
@@ -427,10 +427,10 @@ app.layout = html.Div([
                     html.Div(className="field"),  # keeps From / To side by side below the switch
                     number_input("sigma_min", "From (cm⁻¹)", value=4394.65, format="%g", hint=True),
                     number_input("sigma_max", "To (cm⁻¹)", value=4401.65, format="%g", hint=True,
-                                 help="the full 2000–9000 cm⁻¹ range: ~2 min"),
+                                 help="The full 2000–9000 cm⁻¹ range takes about one to two minutes."),
                     number_input("min_abs", "Min. absorption (%)", value=1.0, min_value=0.01, format="%g",
-                                 help=f"{ABSORPTION_HELP}. Lowest absorption measured reliably: "
-                                      "required SNR / spectrum SNR (10 / 1000)"),
+                                 help=f"{ABSORPTION_HELP}. This is the lowest absorption that can be "
+                                      "measured reliably, i.e. required SNR / spectrum SNR (10 / 1000)."),
                     number_input("max_abs", "Max. absorption (%)", value=20.0, min_value=0.1, max_value=99.0,
                                  format="%g", help=ABSORPTION_HELP),
                     number_input("interference_max", "Max. interference (%)", value=5.0, min_value=0.1,
@@ -443,9 +443,9 @@ app.layout = html.Div([
 
         html.Details([
             html.Summary("Edit background gases"),
-            html.P("Interferers checked in every window, at these concentrations -- by default a standard "
-                   "atmosphere (atm_standard.csv). A gas that is also measured takes the concentration given "
-                   "above instead.", className="caption"),
+            html.P("We check these interferers in every window, at these concentrations. By default, they "
+                   "follow a standard atmosphere (atm_standard.csv). However, a gas that is also measured takes "
+                   "the concentration given above instead.", className="caption"),
             dash_table.DataTable(
                 background_rows(STANDARD_BACKGROUND), id="background", editable=True, row_deletable=True,
                 columns=[
@@ -502,8 +502,8 @@ app.layout = html.Div([
             html.Details([
                 html.Summary(id="compare-summary"),
                 dash_table.DataTable(id="windows", data=[], columns=[], selected_rows=[0], **RESULT_TABLE),
-                html.P("Click a row to show that window. Absorption (1 − T) of each gas at its peak; "
-                       "in red: outside the target range.", className="caption"),
+                html.P("Click a row to show that window. The table gives the absorption (1 − T) of each gas "
+                       "at its peak, and the values in red are outside the target range.", className="caption"),
             ], id="windows-box", className="compare"),
         ], id="results-section", className="card", hidden=True),
     ], type="dot", color="var(--sf-accent)"),
@@ -627,11 +627,11 @@ def search(_, gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min
     except ValueError as exc:
         return None, html.Div(f"Invalid parameters: {exc}", className="error")
     except ServerBusy:
-        return None, html.Div("The server is busy with other searches: try again in a few minutes.",
+        return None, html.Div("The server is busy with other searches, so please try again in a few minutes.",
                               className="error")
     except BrokenProcessPool:  # a worker died (e.g. out of memory): start a fresh pool
         search_pool.cache_clear()
-        return None, html.Div("The search failed (server overloaded?): try again, or narrow the spectral range.",
+        return None, html.Div("The search failed, maybe because the server is overloaded. Please try again, or narrow the spectral range.",
                               className="error")
     return dict(targets=targets, config=sorted(dataclasses.asdict(config).items()),
                 background=background, elapsed=time.time() - t0), None
@@ -707,7 +707,7 @@ def _results(run, cell, picked, dark, selected) -> dict:
     r = load_run(run)
     if r is None:
         return _empty(**{"results-section.hidden": False, "summary.children": [html.Div(
-            "This simulation is no longer in the server's memory: open the file again.", className="warning")]})
+            "This simulation is no longer in the server's memory, so please open the file again.", className="warning")]})
     result, config = r["result"], r["config"]
     labels = [TargetSpecies(n, x, iso).label for n, x, iso in r["targets"]]
     palette = SERIES_DARK if dark else SERIES_LIGHT
@@ -727,8 +727,8 @@ def _results(run, cell, picked, dark, selected) -> dict:
     if not r["source"] and not background_note.startswith("standard"):  # the banner already says it
         summary.append(html.P(background_note[0].upper() + background_note[1:], className="caption"))
     if not result.windows:
-        summary.append(html.Div("No window meets the criteria: try another spectral range or a higher "
-                                "interference limit.", className="warning"))
+        summary.append(html.Div("No window meets the criteria. Therefore, try another spectral range or a "
+                                "higher interference limit.", className="warning"))
         return _empty(**{"summary.children": summary, "results-section.hidden": False})
 
     # a new search shows the best window; then the buttons, the menu or a row of the table
@@ -866,10 +866,10 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
         style_data_conditional=red, **RESULT_TABLE))
     notes = []
     if c.extra_peaks:
-        notes.append("“Other line” rows: the same gas has a second usable peak in this window (inside the "
-                     "absorption range; small ring on the plot). It doesn't change which window is shown or its "
-                     "rank: it is listed with its own temperature dependence, in case it suits the measurement "
-                     "better (e.g. for an isotope ratio).")
+        notes.append("“Other line” rows: the same gas has a second usable peak in this window, inside the "
+                     "absorption range (small ring on the plot). However, it does not change which window is "
+                     "shown or its rank. We list it with its own temperature dependence, in case it suits the "
+                     "measurement better, for example for an isotope ratio.")
     notes += [f"Ratio {pair}: {k:+.3f} %/K → {1e3 * c.ratio_temperature_error[pair]:.2g} ‰ for "
               f"±{config.temperature_stability_K:g} K" for pair, k in c.ratio_temperature_coeff.items()]
     detail += [html.P(t, className="caption") for t in notes]
@@ -886,7 +886,7 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
             style_data_conditional=[{"if": {"row_index": i, "column_id": "limit"}, **RED}
                                     for i, b in enumerate(shown) if b.factor < 10]))
         detail.append(html.P(f"Above its limit, the interference on the measured gas exceeds "
-                             f"{100 * config.interference_max:g} % and the window fails; in red: "
+                             f"{100 * config.interference_max:g} %, and as a result the window fails. In red: "
                              "less than 10× the standard concentration.", className="caption"))
     return detail
 
