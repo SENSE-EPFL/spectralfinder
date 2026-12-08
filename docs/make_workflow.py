@@ -10,7 +10,7 @@ We sized them for an A4 report: they are drawn 6.3 in (16 cm) wide, which is the
 with 2.5 cm margins, so that at \\textwidth the text comes out at 7-8 pt. We wrote them for a
 reader who knows the physics, but not the code. Therefore, keep the text in step with
 hitran_tool/windows.py. Note also that the sketches are illustrations (made-up line shapes), and
-not computed from HITRAN; docs/slides/make_figures.py draws them too.
+not computed from HITRAN.
 """
 from pathlib import Path
 
@@ -39,7 +39,7 @@ TAGS = {  # tag -> (label, colour)
     "rank": ("RANK", "#1f5fbf"),
     "reported": ("REPORTED", "#6b6b6b"),
 }
-SMALL = 6.6  # font size inside the sketches (docs/slides/make_figures.py changes it)
+SMALL = 6.6  # font size inside the sketches
 
 
 # ------------------------------------------------------------- helpers ------

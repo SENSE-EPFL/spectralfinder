@@ -16,3 +16,6 @@ window_details/
 results/
 
 .DS_Store
+
+# figures that docs/make_workflow.py regenerates (the report keeps its own copies)
+docs/*.pdf
