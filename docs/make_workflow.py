@@ -6,11 +6,11 @@
   checks, output), each step tagged FILTER / RANK / REPORTED;
 - docs/workflow_criteria.pdf / .png: the sketches A-I those steps point to.
 
-Sized for an A4 report: drawn 6.3 in (16 cm) wide, the text width with 2.5 cm margins, so
-included at \\textwidth the text comes out at 7-8 pt. Written for a reader who knows the
-physics, not the code: keep the text in sync with hitran_tool/windows.py. The sketches are
-illustrations (made-up line shapes), not computed from HITRAN; docs/slides/make_figures.py
-draws them too.
+We sized them for an A4 report: they are drawn 6.3 in (16 cm) wide, which is the text width
+with 2.5 cm margins, so that at \\textwidth the text comes out at 7-8 pt. We wrote them for a
+reader who knows the physics, but not the code. Therefore, keep the text in step with
+hitran_tool/windows.py. Note also that the sketches are illustrations (made-up line shapes), and
+not computed from HITRAN; docs/slides/make_figures.py draws them too.
 """
 from pathlib import Path
 
