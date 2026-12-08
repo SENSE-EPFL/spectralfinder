@@ -1,5 +1,6 @@
-"""Figures for study C (N2O isotopes in ambient air), one PNG per point of the summary,
-into docs/n2o/ -- meant to be attached to an email, so French and self-explanatory.
+"""Figures for study C (N2O isotopes in ambient air), with one PNG per point of the summary,
+into docs/n2o/. They were meant to be attached to an email, so they are in French and explain
+themselves.
 
     uv run docs/make_n2o_figures.py
 
@@ -9,7 +10,7 @@ into docs/n2o/ -- meant to be attached to an email, so French and self-explanato
 3_oxygene_18.png        the window for 18O
 4_quatre_formes.png     the best window for all four at once, and why it fails (overlap)
 
-Each window is searched again here on a narrow range around the centre found by
+Here, we search each window again on a narrow range around the centre found by
 studies/n2o_isotopes.py, with the same settings.
 """
 import contextlib

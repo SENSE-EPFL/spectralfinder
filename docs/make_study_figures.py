@@ -4,10 +4,11 @@
     uv run studies/swis_water_isotopes.py   # first: writes results/swis_<P>mbar/
     uv run docs/make_study_figures.py
 
-Same layout for both. Left: the input parameters, each tagged with where it comes
-from. Right: how many windows survive at each tested value (from the study's CSVs),
-then one spectrum recomputed here -- for A, the whole DFB range at 10 and 1000 ppm
-CH4 (why nothing survives); for B, the best window at the lowest pressure.
+Both figures have the same layout. On the left, the input parameters, each with where it
+comes from. On the right, how many windows survive at each tested value (from the CSV files of
+the study), and then one spectrum that we compute again here: for A, the whole DFB range at 10
+and 1000 ppm of CH4 (to show why nothing survives); for B, the best window at the lowest
+pressure.
 """
 import contextlib
 import csv
