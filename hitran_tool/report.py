@@ -1,4 +1,4 @@
-"""Text report, CSV export and quick-look plots for a CombinedSearchResult."""
+"""Text report, CSV export and quick plots of a CombinedSearchResult."""
 from __future__ import annotations
 
 import csv
@@ -6,14 +6,15 @@ import os
 
 from .windows import CombinedSearchResult
 
-_TOP_INTERFERERS_TEXT = 5  # listed per window in the console report
-_TOP_INTERFERERS_PLOT = 5  # drawn per window in the plots...
-_PLOT_INTERFERER_MIN = 1e-3  # ...if their peak is >= this fraction of the weakest target's alpha
-_TOP_LIMITS = 3  # most critical background gases listed per window
-# Interference ratio shown in red (plot) / with '!' (console) above this. Display only.
+_TOP_INTERFERERS_TEXT = 5  # number listed per window in the console report
+_TOP_INTERFERERS_PLOT = 5  # number drawn per window in the plots...
+_PLOT_INTERFERER_MIN = 1e-3  # ...but only if their peak is at least this fraction of the weakest target's alpha
+_TOP_LIMITS = 3  # number of most critical background gases listed per window
+# Above this value, we show the interference ratio in red (plot) or with '!' (console).
+# It only affects the display.
 _INTERFERENCE_WARN = 0.01
-# A background gas whose limit is less than this many times its standard concentration
-# is flagged ('!' / red). Display only.
+# We flag ('!' or red) a background gas whose limit is less than this many times its standard
+# concentration. Again, it only affects the display.
 _LIMIT_WARN_FACTOR = 10
 _RED = "#c22b2b"
 
@@ -23,20 +24,20 @@ def _pct(x: float) -> str:
 
 
 def conc(x: float) -> str:
-    """Mole fraction in the most readable unit: '413 ppb', '369 ppm', '0.723%'."""
+    """Mole fraction in the most readable unit, for example '413 ppb', '369 ppm' or '0.723%'."""
     for unit, scale, start in (("%", 1e-2, 1e-3), (" ppm", 1e-6, 1e-6), (" ppb", 1e-9, 1e-9)):
-        if x >= start:  # % from 0.1%: never more than 999 ppm or ppb
+        if x >= start:  # % from 0.1 %, so that we never show more than 999 ppm or ppb
             return f"{x / scale:.3g}{unit}"
     return f"{x / 1e-12:.3g} ppt"
 
 
 def limit_str(b) -> str:
-    """'NH3 > 0.41 ppm (4.1e+03x standard) at H2O' for an interference.BackgroundLimit."""
+    """For an interference.BackgroundLimit, e.g. 'NH3 > 0.41 ppm (4.1e+03x standard) at H2O'."""
     return f"{b.molecule} > {conc(b.max_mole_fraction)} ({b.factor:.2g}x standard) at {b.target}"
 
 
 def print_combined_report(result: CombinedSearchResult, names: list | None = None) -> None:
-    """result: as returned by find_combined_windows()."""
+    """result: as find_combined_windows() returns it."""
     windows = result.windows
     if not windows:
         if result.n_rejected_saturated or result.n_rejected_interference:
@@ -64,18 +65,18 @@ def print_combined_report(result: CombinedSearchResult, names: list | None = Non
     print("-" * len(header))
     for i, c in enumerate(windows, 1):
         peaks = " ".join(f"{c.peak_alpha[n]:>14.3e}" for n in names)
-        # Out-of-range values are wrapped in [brackets] -- reported, not
-        # filtered, so a run can still return its best candidates even when
-        # none reach [transmission_min, transmission_max]. Brackets read much
-        # more clearly in a scan than a trailing '*' does.
+        # We put the values out of range in [brackets]. Indeed, we report them but do not
+        # filter on them, so that a run can still return its best candidates even when none
+        # reaches [transmission_min, transmission_max]. Moreover, brackets are much easier to
+        # spot at a glance than a trailing '*'.
         trans = " ".join(
             (f"[{c.transmission[n]:.3f}]" if not c.transmission_ok[n] else f" {c.transmission[n]:.3f} ").rjust(10)
             for n in names
         )
         n_ok = sum(c.transmission_ok.values())
         in_range_str = f"{n_ok}/{len(names)}"
-        pair_str = f"{c.worst_pair[0]}/{c.worst_pair[1]}" if c.worst_pair else "-"  # full labels:
-        # truncating turned isotopologues like '(13C)H4' into an unreadable '(1' 
+        pair_str = f"{c.worst_pair[0]}/{c.worst_pair[1]}" if c.worst_pair else "-"  # full labels, since
+        # cutting them turned isotopologues such as '(13C)H4' into an unreadable '(1' 
         print(
             f"{i:>2} {c.center:>10.3f} [{c.lo:>7.3f},{c.hi:>7.3f}] {peaks} {trans} "
             f"{in_range_str:>9}  {pair_str}"
@@ -148,7 +149,7 @@ def _print_window_detail(i: int, c, names: list, interference_max: float | None 
         print(f"    top interferers: {top}")
 
 
-_NOT_MAX_REASON = {  # CombinedWindowResult.peak_note -> text
+_NOT_MAX_REASON = {  # from CombinedWindowResult.peak_note to the text we show
     "edge": "wing of a line outside the window",
     "range": "taller peak inside, not used: it absorbs outside the target range",
     "separation": "taller peak inside, not used: too close to another target",
@@ -157,7 +158,8 @@ _NOT_MAX_REASON = {  # CombinedWindowResult.peak_note -> text
 
 
 def _ratio_error_str(c, pair: str) -> str:
-    """'-> 0.32 permil for the cell's T stability' (+ '!' if above the target precision)."""
+    """'-> 0.32 permil for the cell's T stability', followed by '!' if it is above the target
+    precision."""
     err = c.ratio_temperature_error.get(pair)
     if err is None:
         return ""
@@ -169,9 +171,9 @@ def _why_not_max(c, n: str) -> str:
 
 
 def save_results_csv(result: CombinedSearchResult, output_dir: str) -> list:
-    """Write windows.csv (one row per window x target), interferers.csv (window x
-    interferer), temperature.csv (window x target x T), extra_peaks.csv (window x
-    extra peak) and background_limits.csv (window x background gas) into output_dir."""
+    """Write into output_dir: windows.csv (one row per window x target), interferers.csv (window
+    x interferer), temperature.csv (window x target x T), extra_peaks.csv (window x extra peak)
+    and background_limits.csv (window x background gas)."""
     os.makedirs(output_dir, exist_ok=True)
     paths = [os.path.join(output_dir, f) for f in ("windows.csv", "interferers.csv", "temperature.csv",
                                                    "extra_peaks.csv", "background_limits.csv")]
@@ -232,13 +234,12 @@ def save_results_csv(result: CombinedSearchResult, output_dir: str) -> list:
 
 
 def plot_combined_window_detail(result: CombinedSearchResult, index: int):
-    """Zoomed-in report for one CombinedWindowResult: every target species
-    plotted separately, using that window's OWN spectra (each window has its
-    own narrow stage-2 range -- see CombinedSearchResult docstring), each
-    target's SELECTED line marked (the one the window was picked for), the
-    strongest interferers overlaid, and per-species metrics annotated. No
-    extra viewing margin beyond [lo, hi]: stage 2 only ever computes that
-    exact narrow range, so there's no wider context available to show.
+    """Zoomed report of one CombinedWindowResult. We plot every target separately, with the
+    OWN spectra of that window (each window has its own narrow stage-2 range, see the
+    CombinedSearchResult docstring). In addition, we mark the SELECTED peak of each target
+    (the one the window was picked for), overlay the strongest interferers, and write the
+    metrics of each species below. Note that we add no margin beyond [lo, hi]: indeed,
+    stage 2 only computes this exact narrow range, so there is no wider context to show.
 
     index: 0-based position into result.windows (already sorted best-first).
     """
@@ -248,9 +249,9 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
     spectra = result.window_spectra[index]
     names = list(c.peak_alpha)
 
-    # Annotation goes in a reserved strip BELOW the axes (figure coordinates,
-    # not axes coordinates) so it never sits on top of -- and never hides --
-    # any plotted curve, unlike an in-plot text box.
+    # We put the text in a reserved strip BELOW the axes (in figure coordinates, not axes
+    # coordinates). In this way, unlike a text box inside the plot, it never sits on top of a
+    # curve and never hides it.
     n_lines = 2 + len(names) + len(c.extra_peaks) + len(c.ratio_temperature_coeff) + 2 + bool(c.background_limits)
     fig_h = 5 + 0.22 * n_lines
     fig, ax = plt.subplots(figsize=(11, fig_h))
@@ -260,12 +261,12 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
         (line,) = ax.plot(nu_grid, alpha, label=name, lw=1.5)
         colors[name] = line.get_color()
 
-    # Strongest interferers, only those big enough to matter next to the targets --
-    # otherwise dozens of 1e-15 curves would crush the log axis.
+    # We only draw the strongest interferers, those large enough to matter next to the targets.
+    # Otherwise, dozens of curves at 1e-15 would crush the log axis.
     floor = _PLOT_INTERFERER_MIN * min(c.peak_alpha.values())
     int_spectra = result.interferer_spectra[index] if index < len(result.interferer_spectra) else {}
-    # Each in its own color (the next ones of the cycle, after the targets'): all in grey,
-    # they couldn't be told apart.
+    # Each one gets its own colour (the next ones of the cycle, after those of the targets),
+    # since in grey they could not be told apart.
     shown = [r for r in c.interferers if r.peak_alpha >= floor][:_TOP_INTERFERERS_PLOT]
     for j, (r, ls) in enumerate(zip(shown, ["--", "-.", ":", (0, (5, 2, 1, 2)), (0, (1, 1))])):
         nu_grid, alpha = int_spectra[r.label]
@@ -273,9 +274,9 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
 
     ax.axvspan(c.lo, c.hi, color="tab:green", alpha=0.08, label="selected window")
 
-    # The selected peak of each target: marker + label, in the species' own color.
-    # If something else in the window is stronger for that species (a wing from a
-    # line outside the window, or another line), mark that too, with an x.
+    # The selected peak of each target: a marker and a label, in the colour of the species.
+    # If something else in the window is stronger for that species (the wing of a line outside
+    # the window, or another line), we also mark it, with an x.
     for name in names:
         pos, a = c.peak_position[name], c.peak_alpha[name]
         ax.axvline(pos, color=colors[name], ls=":", lw=0.8)
@@ -285,7 +286,7 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
         if not c.peak_is_window_max[name]:
             ax.plot(c.window_max_position[name], c.window_max_alpha[name], "x", ms=8,
                     color=colors[name], mew=2)
-    for p in c.extra_peaks:  # other usable tops: a smaller circle, its absorption next to it
+    for p in c.extra_peaks:  # other usable tops: a smaller circle, with its absorption next to it
         ax.plot(p.position, p.alpha, "o", ms=6, mfc="none", mec=colors[p.species], mew=1.5)
         ax.annotate(f"{100 * (1 - p.transmission):.1f}%", (p.position, p.alpha), xytext=(0, 7),
                     textcoords="offset points", ha="center", va="bottom", fontsize=7, color=colors[p.species])
@@ -294,17 +295,17 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
     ax.set_xlabel("Wavenumber (cm$^{-1}$)")
     ax.set_ylabel("Absorption coefficient (cm$^{-1}$)")
     ax.set_title(f"Combined window #{index + 1} @ {c.center:.3f} cm$^{{-1}}$ -- {' + '.join(names)}")
-    # Legend outside the axes, on the right: inside, it hid the selected-line labels.
+    # Legend outside the axes, on the right, since inside it hid the labels of the selected peaks.
     ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=7)
     ax.margins(y=0.15)
-    # Without this, matplotlib factors the common ~4400 cm^-1 offset out of the tick labels
-    # and prints it separately (e.g. ticks "-0.3 ... 0.2" plus a "+4.4e3" corner label) --
-    # technically correct but unreadable; show the real wavenumber on every tick instead.
+    # Without this, matplotlib takes the common offset of about 4400 cm^-1 out of the tick labels
+    # and prints it separately (e.g. ticks "-0.3 ... 0.2" plus a "+4.4e3" label in the corner).
+    # This is correct but hard to read, so we show the real wavenumber on every tick instead.
     ax.ticklabel_format(useOffset=False, axis="x")
 
-    # axis_label_space reserves room for the x-tick labels + "Wavenumber..."
-    # axis label themselves, BEFORE the annotation text starts -- without it,
-    # the first annotation line collides with the tick labels.
+    # axis_label_space keeps room for the x-tick labels and the "Wavenumber..." axis label,
+    # BEFORE the text below starts. Without it, the first line of text overlaps the tick
+    # labels.
     axis_label_space = 0.12
     text_block_h = 0.028 * n_lines
     bottom_margin = axis_label_space + text_block_h
@@ -312,10 +313,10 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
 
     pair_str = f"{c.worst_pair[0]}/{c.worst_pair[1]}: {c.worst_pair[2]:.4f} (req {c.worst_pair[3]:.4f})" if c.worst_pair else "-"
 
-    # Figure-y layout, bottom (0) to top (1): [0, text_block_h] is the
-    # annotation strip; [text_block_h, bottom_margin] is left for the
-    # x-tick labels and "Wavenumber..." axis label; the axes start above
-    # that, at bottom_margin. Text runs top-down within its own strip only.
+    # Vertical layout of the figure, from bottom (0) to top (1): [0, text_block_h] is the text
+    # strip; [text_block_h, bottom_margin] is left for the x-tick labels and the
+    # "Wavenumber..." axis label; and the axes start above, at bottom_margin. The text runs
+    # from top to bottom within its own strip only.
     line_h = (text_block_h - 0.02) / n_lines
     y = text_block_h - 0.01
 
@@ -331,9 +332,9 @@ def plot_combined_window_detail(result: CombinedSearchResult, index: int):
     txt(0.06, note)
     y -= line_h
 
-    # A small table: one row per species, fixed columns. Everything is black except the
-    # species name (in its curve's color, to match the plot) and a value that fails its
-    # criterion, in red -- so a glance shows WHICH parameter is the problem.
+    # A small table, with one row per species and fixed columns. Everything is black, except
+    # the name of the species (in the colour of its curve, to match the plot) and a value that
+    # fails its criterion, in red. As a result, a glance shows WHICH parameter is the problem.
     cols = [0.06, 0.17, 0.28, 0.37, 0.46, 0.57, 0.66]
     for x, h in zip(cols, ["species", "peak (cm$^{-1}$)", "alpha (cm$^{-1}$)", "I/I0",
                            "T coeff (%/K)", "interf.", "main interferer"]):
