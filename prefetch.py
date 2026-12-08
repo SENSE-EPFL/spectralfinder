@@ -1,12 +1,13 @@
-"""Download the HITRAN lines of every molecule the web app offers, over the range it serves.
+"""Download the HITRAN lines of every molecule that the web app offers, over the range it serves.
 
     uv run prefetch.py
 
-The public app runs with HITRAN_OFFLINE=1 (never downloads, see hitran_tool/lines.py), so
-data/ must already cover every molecule in its menu: the container runs this when it starts,
-before the app (see Dockerfile). The image holds no HITRAN data, as the HITRAN team asked.
-Molecules already cached over the range are skipped, so with data/ on a volume only the first
-deployment downloads -- one HITRANonline request per molecule (59), which takes a while.
+The public app runs with HITRAN_OFFLINE=1, which means that it never downloads anything (see
+hitran_tool/lines.py). Therefore, data/ must already cover every molecule of its menu, so the
+container runs this script when it starts, before the app (see Dockerfile). Indeed, as the
+HITRAN team asked, the image holds no HITRAN data. We skip the molecules already cached over
+the range, so with data/ on a volume, only the first deployment downloads anything, with one
+HITRANonline request per molecule (59), which takes a while.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import time
 from hitran_tool.lines import ensure_lines
 from hitran_tool.species import NAME_TO_ID
 
-SIGMA_MIN, SIGMA_MAX = 2000.0, 9000.0  # cm^-1, the range the app serves
+SIGMA_MIN, SIGMA_MAX = 2000.0, 9000.0  # cm^-1, the range that the app serves
 
 if __name__ == "__main__":
     names = sorted(NAME_TO_ID)

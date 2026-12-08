@@ -1,16 +1,19 @@
 """Compare SpectralFinder with OASIS (commit 37dfee7) on the SubOcean gases.
 
-(1) OASIS's recommended window for CH4, N2O and H2O, from its own functions, run unchanged
-    (extracted from backend/app.py without the Streamlit page around them), on a fresh install:
-    no oasis.db in the repository, so load_hitran_parameters() uses its built-in fallback.
-(2) The same spectrum from both: CH4 at OASIS's sea-level conditions, computed with OASIS's two
-    HAPI calls (absorptionCoefficient_Voigt + its mole-fraction scaling) and with SpectralFinder.
+(1) First, the window that OASIS recommends for CH4, N2O and H2O, from its own functions, run
+    without any change (we extract them from backend/app.py, without the Streamlit page around
+    them), on a fresh install. Since there is no oasis.db in the repository,
+    load_hitran_parameters() uses its built-in fallback.
+(2) Then, the same spectrum from both tools: CH4 at the sea-level conditions of OASIS, computed
+    with the two HAPI calls of OASIS (absorptionCoefficient_Voigt and its mole-fraction
+    scaling) and with SpectralFinder.
 
     git clone https://github.com/Ash25-chahare/OASIS-HITRAN-Spectroscopy <dir>   # commit 37dfee7
     uv run python studies/oasis_comparison.py <dir>/backend/app.py . <scratch dir for HAPI data>
 
-Report, Section 6.1. Result (8 Dec 2026): OASIS recommends 2280-2320 cm-1 for CH4 and H2O and
-2205-2225 cm-1 for N2O; the CH4 spectra agree within 0.43 % of the peak.
+Report, Section 6.1. Result (8 Dec 2026): OASIS recommends 2280-2320 cm-1 for CH4 and H2O, and
+2205-2225 cm-1 for N2O, whatever the pressure. In addition, the CH4 spectra agree within 0.43 %
+of the peak.
 """
 import ast
 import sqlite3
@@ -31,7 +34,7 @@ tree = ast.parse(oasis_app.read_text())
 nodes = [n for n in tree.body
          if (isinstance(n, ast.Assign) and any(getattr(t, "id", None) in KEEP_ASSIGN for t in n.targets))
          or (isinstance(n, ast.FunctionDef) and n.name in KEEP_FUNC)]
-class _St:  # stands in for streamlit: its cache decorator leaves the function unchanged
+class _St:  # it stands in for streamlit, and its cache decorator leaves the function unchanged
     @staticmethod
     def cache_data(*_, **__):
         return lambda f: f
@@ -53,12 +56,12 @@ for gas in ("CH4", "N2O", "H2O"):
 # ---- (2) one spectrum from both tools ------------------------------------------------------------
 import hapi  # noqa: E402
 
-LO, HI, STEP = 4397.7, 4398.3, 0.002  # CH4 line of the SubOcean window
+LO, HI, STEP = 4397.7, 4398.3, 0.002  # the CH4 line of the SubOcean window
 T, P = ns["standard_atmosphere"](0.0)[:2]  # OASIS at sea level: 288.15 K, 1 atm
 X = ns["DEFAULT_MOLE_FRACTIONS"]["CH4"]
 work.mkdir(parents=True, exist_ok=True)
 hapi.db_begin(str(work))
-hapi.fetch("ch4_oasis", 6, 1, LO - 5, HI + 5)  # OASIS fetches the HITRAN lines itself, iso 1
+hapi.fetch("ch4_oasis", 6, 1, LO - 5, HI + 5)  # as OASIS, we download the HITRAN lines ourselves, iso 1
 abundance = float(hapi.ISO[(6, 1)][hapi.ISO_INDEX["abundance"]])
 nu, alpha_oasis = hapi.absorptionCoefficient_Voigt(  # OASIS backend/app.py, step 2
     SourceTables="ch4_oasis", Components=[(6, 1, abundance * X)], Environment={"T": T, "p": P},

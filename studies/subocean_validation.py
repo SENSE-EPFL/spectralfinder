@@ -1,15 +1,16 @@
 """Report, Section 5.1: validation on the SubOcean case.
 
-Same instrument, gases and background as run.py (CH4 10 ppm, N2O 1 ppm, H2O 30 %, 30 mbar,
-40 C, L = 7.5 km, scan 0.55 cm^-1), searched twice:
+We use the same instrument, gases and background as run.py (CH4 10 ppm, N2O 1 ppm, H2O 30 %,
+30 mbar, 40 C, L = 7.5 km, scan 0.55 cm^-1), and we search twice:
   - over the tuning range of SubOcean's DFB laser, 7 cm^-1 centred on its window (4398.15 cm^-1);
   - over 2000-9000 cm^-1.
 
     uv run studies/subocean_validation.py
 
-Prints both rankings (where the SubOcean window comes), writes the LaTeX rows of the report's
-table to results/subocean_validation/top10.tex and the figure of the window to
-results/subocean_validation/subocean_window.pdf (copied into the report's images/).
+The script prints both rankings (where the SubOcean window comes). In addition, it writes the
+LaTeX rows of the table of the report to results/subocean_validation/top10.tex, and the figure of
+the window to results/subocean_validation/subocean_window.pdf, which we copy into the images/ of
+the report.
 """
 import contextlib
 import dataclasses
@@ -30,9 +31,9 @@ import run  # noqa: E402  (the SubOcean case: targets, config, background)
 from hitran_tool import find_combined_windows  # noqa: E402
 
 REFERENCE = 4398.15  # SubOcean window, cm^-1
-DFB_RANGE = 7.0  # cm^-1, tuning range of its DFB laser around the window
+DFB_RANGE = 7.0  # cm^-1, the tuning range of its DFB laser around the window
 OUT = ROOT / "results" / "subocean_validation"
-COLORS = {"CH4": "#2A78D6", "N2O": "#EB6834", "H2O": "#1BAF7A"}  # as in the report's Fig. 1
+COLORS = {"CH4": "#2A78D6", "N2O": "#EB6834", "H2O": "#1BAF7A"}  # as in Fig. 1 of the report
 LABELS = {"CH4": r"CH$_4$", "N2O": r"N$_2$O", "H2O": r"H$_2$O"}
 
 
@@ -54,7 +55,7 @@ def report(name, cfg, result):
 
 
 def table_rows(result):
-    """One LaTeX row per window: rank, centre, absorption of each target, largest interference."""
+    """One LaTeX row per window: rank, centre, absorption of each target, and largest interference."""
     rows = []
     for i, w in enumerate(result.windows, 1):
         cells = [str(i), f"{w.center:.2f}", f"{1e4 / w.center:.3f}"]
@@ -69,7 +70,7 @@ def figure(cfg, result, path):
     w, spectra, others = result.windows[0], result.window_spectra[0], result.interferer_spectra[0]
     plt.rcParams.update({"font.family": "serif", "mathtext.fontset": "cm", "font.size": 9})
     fig, ax = plt.subplots(figsize=(6.3, 2.7))
-    x0 = 4398.0  # axis in cm^-1 from here
+    x0 = 4398.0  # the axis is in cm^-1 from here
     ax.axhspan(0.01, 0.20, color="#ECEBE6", zorder=0)
     ax.text(w.lo - x0 + 0.006, 0.045, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
     for k in ("CH4", "N2O", "H2O"):

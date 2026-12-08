@@ -1,7 +1,7 @@
 """Which change actually influences the selected windows?
 
-Runs the validation case of run.py several times, adding this session's
-changes ONE AT A TIME (cumulative), and compares the resulting ranked windows:
+This script runs the validation case of run.py several times, adding the changes of the
+project ONE AT A TIME (cumulatively), and then compares the ranked windows that result:
 
   V0  original program (git commit f6aaf57, before any of these changes)
   V1  peak read AT the stage-1 line (exact line center on the grid), instead
@@ -16,28 +16,28 @@ changes ONE AT A TIME (cumulative), and compares the resulting ranked windows:
   V9  + each gas's line/peak chosen for its absorption range, not the strongest
       = the current selection logic (on the original validation settings)
 
-plus two side variants of V9, to see whether the saturation filter needs the
+In addition, we run two side variants of V9, to see whether the saturation filter needs the
 background gases at all:
 
   V9a saturation filter with the targets + their isotopologues only (no CSV)
   V9b saturation filter with the targets only
 
-and the interference-in-the-ranking options (SearchConfig.rank_by_interference),
-each compared with V9 (which doesn't rank on interference):
+and the options that put the interference in the ranking (SearchConfig.rank_by_interference),
+each compared with V9 (which does not rank on interference):
 
   RA  filter: drop windows where any target's interference > 5%
   RB  tiebreak: species in transmission range first, then lowest worst interference
   RC  score: distance from range + log10(1 + worst interference / 5%), no "in range" first
 
-Earlier steps are reproduced on the CURRENT code by switching the later
-features off (monkeypatching windows.py/spectrum.py internals), except V0,
-which runs the original commit itself in a temporary git worktree.
+We reproduce the earlier steps on the CURRENT code, by switching the later features off
+(monkeypatching the internals of windows.py and spectrum.py). The only exception is V0, which
+runs the original commit itself, in a temporary git worktree.
 
     uv run compare_variants.py              # everything
     uv run compare_variants.py V9 RA RB RC  # only these variants
 
-Prints a rank matrix (one row per window, one column per variant) and writes
-results/variants.csv. Takes ~25 min (V4 onwards compute interferers).
+The script prints a rank matrix (one row per window, one column per variant) and writes
+results/variants.csv. It takes about 25 min, since from V4 onwards the interferers are computed.
 """
 from __future__ import annotations
 
@@ -59,10 +59,10 @@ import run
 from hitran_tool import find_combined_windows, spectrum, windows
 
 ORIGINAL_COMMIT = "f6aaf57"
-N_RANKED = 30  # windows ranked per variant -- deeper than 10 to locate the reference window
-TOP = 10  # what's compared
-REFERENCE = 4398.15  # real SubOcean CH4-N2O window, cm^-1
-SAME_WINDOW = 0.05  # cm^-1: two variants' windows with closer centers are "the same window"
+N_RANKED = 30  # windows ranked per variant, deeper than 10 so that we can locate the reference window
+TOP = 10  # what we compare
+REFERENCE = 4398.15  # the real SubOcean CH4-N2O window, cm^-1
+SAME_WINDOW = 0.05  # cm^-1: windows of two variants with closer centres are "the same window"
 
 REPO = Path(__file__).resolve().parent
 
@@ -80,8 +80,8 @@ print(json.dumps([dict(center=c.center, lo=c.lo, hi=c.hi, transmission=c.transmi
 
 
 def run_original() -> list:
-    """The original commit, run as-is in a throwaway worktree sharing this repo's
-    data/ (its HAPI .data tables are still there, so nothing is re-downloaded)."""
+    """The original commit, run as it is in a throwaway worktree that shares the data/ of this
+    repository. Indeed, its HAPI .data tables are still there, so nothing is downloaded again."""
     tmp = Path(tempfile.mkdtemp(prefix="hitran_v0_"))
     wt = tmp / "wt"
     subprocess.run(["git", "worktree", "add", "--detach", str(wt), ORIGINAL_COMMIT],
@@ -116,7 +116,7 @@ def _no_refine(grid, alpha, k):
 
 
 def _old_range_penalty(tau, tmin, tmax):
-    """The penalty before V8: log10 distance measured on I/I0 instead of on tau."""
+    """The penalty before V8: the log10 distance measured on I/I0 instead of on tau."""
     tr = exp(-tau)
     if tr < tmin:
         return log10(tmin) - log10(max(tr, 1e-300))
@@ -129,7 +129,7 @@ def run_current(*, wings=True, fine_grid=True, interference=True, background=Tru
                 temperature=True, saturation=True, curve_top=True, penalty=True, range_lines=True,
                 rank="none") -> list:
     config = dataclasses.replace(
-        # frozen to the ORIGINAL validation settings (296 K, I/I0 in [0.80, 0.95]) so every
+        # frozen to the ORIGINAL validation settings (296 K, I/I0 in [0.80, 0.95]), so that every
         # variant stays comparable with V0, whatever run.py now uses
         run.config, T=296.0, spectrum_snr=None, transmission_max=0.95,
         max_windows=N_RANKED, rank_by_interference=rank, pick_lines_for_range=range_lines,
@@ -137,15 +137,16 @@ def run_current(*, wings=True, fine_grid=True, interference=True, background=Tru
         window_transmission_min=0.5 if saturation else 0.0,
     )
     patches = [
-        # wing = 0 -> HAPI's own default cut (50 half-widths)
+        # wing = 0 gives HAPI's own default cut (50 half widths)
         patched(spectrum, SLICE_MARGIN=spectrum.SLICE_MARGIN if wings else 0.0),
         patched(windows,
                 interferer_list=windows.interferer_list if interference else (lambda t, b: []),
                 temperature_dependence=(windows.temperature_dependence if temperature
                                         else (lambda c, t, cfg: ({}, {}, {}))),
-                # curve top off = read the curve AT the stage-1 line (it's on the grid; no
-                # climbing to a nearby local max), stage-1 formula width, never switch to a
-                # taller top -- so the stage-2 separation re-check sees stage 1's own numbers
+                # "curve top off" means that we read the curve AT the stage-1 line (it is on the
+                # grid, and we do not climb to a nearby local maximum), with the stage-1 formula
+                # for the width, and that we never switch to a taller top. In this way, the
+                # stage-2 separation check sees the numbers of stage 1.
                 _climb=windows._climb if curve_top else (lambda alpha, k: k),
                 _refine_top=windows._refine_top if curve_top else _no_refine,
                 _measured_fwhm=windows._measured_fwhm if curve_top else (lambda *a: None),
@@ -181,14 +182,14 @@ VARIANTS = [
     ("RB", "rank: tiebreak on interf.", dict(rank="tiebreak")),
     ("RC", "rank: score range + interf.", dict(rank="score")),
 ]
-BASE = "V9"  # side variants are compared with the current program
+BASE = "V9"  # we compare the side variants with the current program
 COMPARE_WITH_BASE = ("V9a", "V9b", "RA", "RB", "RC")
 
 
 # ---------------------------------------------------------- comparison ------
 
 def _match(c, ws):
-    """1-based rank of window c in ws, or None."""
+    """Rank (from 1) of the window c in ws, or None."""
     for i, w in enumerate(ws, 1):
         if abs(w["center"] - c) < SAME_WINDOW:
             return i
@@ -231,9 +232,9 @@ def main() -> None:
         print(f"running {key} ({label})...", flush=True)
         results[key] = run_original() if opts is None else run_current(**opts)
         timing[key] = time.time() - t0
-        save_csv(out, variants, results)  # after EVERY variant: a stopped run keeps what it computed
+        save_csv(out, variants, results)  # after EVERY variant, so that a stopped run keeps what it computed
 
-    # every window that is top-10 in at least one variant, in order of first appearance
+    # every window that is in the top 10 of at least one variant, in order of first appearance
     rows = []
     for k in keys:
         for w in results[k][:TOP]:

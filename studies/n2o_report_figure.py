@@ -1,11 +1,12 @@
 """Report, Section 5.2: figure of the site-preference window (N2O 446 + 456 + 546 in ambient air).
 
-Same settings as studies/n2o_isotopes.py (case full_site_preference), searched again on a narrow
-range around the window it found (2187.79 cm^-1), which gives the same window in a few seconds.
+We use the same settings as studies/n2o_isotopes.py (case full_site_preference), but we search
+again only on a narrow range around the window it found (2187.79 cm^-1). As a result, we get the
+same window in a few seconds.
 
     uv run studies/n2o_report_figure.py
 
-Writes results/n2o_report/n2o_site_preference.pdf (copied into the report's images/).
+It writes results/n2o_report/n2o_site_preference.pdf, which we copy into the images/ of the report.
 """
 import contextlib
 import dataclasses
@@ -27,9 +28,9 @@ import n2o_isotopes as study  # noqa: E402
 import run  # noqa: E402
 from hitran_tool import find_combined_windows  # noqa: E402
 
-CENTER = 2187.79  # cm^-1, best site-preference window over 2000-9000 cm^-1 (n2o_isotopes.py)
+CENTER = 2187.79  # cm^-1, the best site-preference window over 2000-9000 cm^-1 (n2o_isotopes.py)
 OUT = ROOT / "results" / "n2o_report"
-STYLE = {  # label in the result -> (legend, colour)
+STYLE = {  # from the label in the result to (legend, colour)
     "N2O": (r"$^{14}$N$_2$$^{16}$O (446)", "#2A78D6"),
     "(14N)(15N)(16O)": (r"$^{14}$N$^{15}$N$^{16}$O (456)", "#EB6834"),
     "(15N)(14N)(16O)": (r"$^{15}$N$^{14}$N$^{16}$O (546)", "#1BAF7A"),
