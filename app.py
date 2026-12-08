@@ -1,19 +1,20 @@
-"""SpectralFinder web interface: spectral-window search in the browser.
+"""SpectralFinder web interface: the search of spectral windows in the browser.
 
     uv run app.py
 
-Same engine as run.py (hitran_tool.find_combined_windows). Deliberately simple:
-only the essential parameters are on the page; the others keep their recommended
-values (3-width separation, interference filter, line picked for its absorption,
-no saturation filter) and are set in run.py. Outside 2000-9000 cm-1, lines are
-downloaded first (several minutes), then cached in data/ -- except with
-HITRAN_OFFLINE=1 (the public server, see Dockerfile): never a download, data/ only.
+It uses the same engine as run.py (hitran_tool.find_combined_windows). We kept it simple on
+purpose: only the essential parameters are on the page, while the others keep their
+recommended values (separation of 3 widths, interference filter, line picked for its
+absorption, no saturation filter) and can be set in run.py. Outside 2000-9000 cm-1, we first
+download the lines (several minutes), and then keep them in data/. However, with
+HITRAN_OFFLINE=1 (the public server, see Dockerfile), we never download anything, and only
+use data/.
 
-Each search runs in its own process (hitran_tool/worker.py), at most
-MAX_PARALLEL_SEARCHES (default 2) at once for all visitors together.
+Each search runs in its own process (hitran_tool/worker.py), with at most
+MAX_PARALLEL_SEARCHES (2 by default) at once, for all the visitors together.
 
-A simulation can be saved (one JSON file, hitran_tool/saving.py) and reopened
-in the page later without searching again.
+Finally, a simulation can be saved (one JSON file, hitran_tool/saving.py) and reopened in
+the page later, without searching again.
 """
 from __future__ import annotations
 
@@ -46,38 +47,42 @@ from hitran_tool.species import NAME_TO_ID, _ALIASES, isotopologue_ids, isotopol
 
 ROOT = Path(__file__).resolve().parent
 UNITS = {"ppm": 1e-6, "ppb": 1e-9, "%": 1e-2}
-# background gases span 1e-15 to 0.8: ppt needed too; each shown in the unit conc() would use
+# The background gases go from 1e-15 to 0.8, so we also need ppt. Each one is shown in the unit
+# that conc() would use.
 BACKGROUND_UNITS = {"%": (1e-2, 1e-3), "ppm": (1e-6, 1e-6), "ppb": (1e-9, 1e-9), "ppt": (1e-12, 0.0)}
-# alphabetical, so a gas is easy to find in the background table
+# in alphabetical order, so that a gas is easy to find in the background table
 STANDARD_BACKGROUND = sorted(load_background(ROOT / "atm_standard.csv").items(), key=lambda b: b[0].lower())
-# gas menus: the usual spelling of the ions (NO+, H3+), not HAPI's (NOp, H3p) -- atm_standard.csv
-# says NO+, and a value missing from the menu showed as an empty cell
+# Gas menus: we use the usual spelling of the ions (NO+, H3+), and not that of HAPI (NOp, H3p).
+# Indeed, atm_standard.csv writes NO+, and a value missing from the menu showed as an empty cell.
 _SPELLING = {hapi_name: usual for usual, hapi_name in _ALIASES.items()}
 MOLECULES = sorted((_SPELLING.get(n, n) for n in NAME_TO_ID), key=str.lower)
 MOLECULE_OPTIONS = [{"label": n, "value": n} for n in MOLECULES]
-# Validated categorical palette (dataviz skill, references/palette.md), in its fixed order: targets
-# take the first slots, interferers the next ones. Dark mode has its own steps of the same hues.
+# Validated categorical palette (dataviz skill, references/palette.md), in its fixed order: the
+# targets take the first slots, and the interferers the next ones. In addition, dark mode has its
+# own steps of the same hues.
 SERIES_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 SERIES_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"]
 INK_LIGHT = dict(primary="#0b0b0b", secondary="#52514e", muted="#898781", grid="#e1e0d9", axis="#c3c2b7",
                  surface="#fcfcfb")
 INK_DARK = dict(primary="#f0efec", secondary="#c3c2b7", muted="#898781", grid="#2c2c2a", axis="#383835",
                 surface="#1a1a19")
-# Plotly's own toolbar is hidden: its small grey icons were hard to find and to understand. Labelled
-# buttons above the plot replace it (window_detail, assets/plot_tools.js); dragging over the plot
-# still zooms, double-click resets. No mouse-wheel zoom: on this long page the wheel must scroll.
+# We hide Plotly's own toolbar, since its small grey icons were hard to find and to understand.
+# Instead, labelled buttons above the plot replace it (window_detail, assets/plot_tools.js), and
+# dragging over the plot still zooms, while a double click resets. However, there is no zoom with
+# the mouse wheel, because on this long page the wheel must scroll.
 GRAPH_CONFIG = {"displaylogo": False, "responsive": True, "displayModeBar": False}
-RED = {"color": "var(--sf-critical)", "fontWeight": 600}  # out of range: the status color, never a series
-# Table colors as props, not CSS: Dash's own table CSS outranks a stylesheet, and these inline
-# styles still give way to style_data_conditional (red values, the selected row). Borders are
-# in style.css: Dash merges a border prop badly with the per-column alignment.
+RED = {"color": "var(--sf-critical)", "fontWeight": 600}  # out of range: the status colour, never a series colour
+# We give the table colours as props, and not in CSS. Indeed, Dash's own table CSS wins over a
+# stylesheet, while these inline styles still give way to style_data_conditional (red values, the
+# selected row). The borders, however, are in style.css, because Dash merges a border prop badly
+# with the alignment of each column.
 TABLE_COLORS = dict(
     style_header={"backgroundColor": "var(--sf-surface-2)", "color": "var(--sf-text-2)", "fontWeight": 600},
     style_data={"backgroundColor": "var(--sf-surface)", "color": "var(--sf-text)"},
-    style_cell={"textAlign": "left"},  # right-aligned, a dropdown's arrow covered the value
+    style_cell={"textAlign": "left"},  # when right-aligned, the arrow of a dropdown covered the value
 )
-# Editable tables: rows and dropdown columns big enough to hit and read. No scrolling container
-# (overflow visible): one would cut off the open dropdown list.
+# Editable tables: the rows and the dropdown columns are big enough to click and to read. However,
+# there is no scrolling container (overflow visible), since one would cut off the open dropdown list.
 INPUT_TABLE = dict(TABLE_COLORS, style_table={"overflow": "visible"},
                    style_cell={"textAlign": "left", "height": "2.4rem", "padding": "0 6px"},
                    style_header={**TABLE_COLORS["style_header"], "whiteSpace": "normal", "height": "auto"},
@@ -85,7 +90,7 @@ INPUT_TABLE = dict(TABLE_COLORS, style_table={"overflow": "visible"},
                                            {"if": {"column_id": "unit"}, "minWidth": "4.5rem"},
                                            {"if": {"column_id": "concentration"}, "width": "4.5rem"},
                                            {"if": {"column_id": "isotope"}, "minWidth": "5rem"}])
-# Result tables: text left, numbers right (aligned digits, see style.css)
+# Result tables: text on the left and numbers on the right (aligned digits, see style.css)
 RESULT_TABLE = dict(TABLE_COLORS, style_table={"overflowX": "auto"},
                     style_cell={"textAlign": "left", "padding": "6px 12px", "fontFamily": "inherit",
                                 "fontSize": "0.875rem"},
@@ -94,9 +99,9 @@ RESULT_TABLE = dict(TABLE_COLORS, style_table={"overflowX": "auto"},
 
 @functools.cache
 def search_pool() -> ProcessPoolExecutor:
-    """Shared by every visitor: at most MAX_PARALLEL_SEARCHES searches run at once, the
-    others wait their turn. Separate processes because HAPI's state is global (see
-    hitran_tool/worker.py); 'spawn' because forking the server's threads isn't safe."""
+    """Shared by every visitor: at most MAX_PARALLEL_SEARCHES searches run at once, while the
+    others wait their turn. We use separate processes because the state of HAPI is global (see
+    hitran_tool/worker.py), and 'spawn' because forking the threads of the server is not safe."""
     return ProcessPoolExecutor(max_workers=int(os.environ.get("MAX_PARALLEL_SEARCHES", "2")),
                                mp_context=multiprocessing.get_context("spawn"))
 
@@ -107,13 +112,14 @@ class ServerBusy(Exception):
 
 @functools.cache
 def search_slots() -> threading.BoundedSemaphore:
-    """Searches running or waiting, all visitors together; one more is refused."""
+    """Searches running or waiting, for all the visitors together. Beyond that, a new one is
+    refused."""
     return threading.BoundedSemaphore(int(os.environ.get("MAX_QUEUED_SEARCHES", "8")))
 
 
 @functools.lru_cache(maxsize=8)
 def run_search(targets: tuple, config: tuple, background: tuple | None):
-    """Cached on its (hashable) inputs: changing a display option doesn't recompute.
+    """Cached on its (hashable) inputs, so changing a display option does not compute it again.
     background: ((molecule, mole_fraction), ...) or None."""
     slots = search_slots()
     if not slots.acquire(blocking=False):
@@ -127,8 +133,9 @@ def run_search(targets: tuple, config: tuple, background: tuple | None):
     return future.result()
 
 
-# Opened simulations, like run_search's results: kept on the server (one process, see the
-# Dockerfile), the browser only holds their key. Bounded: an evicted one is opened again.
+# Opened simulations, like the results of run_search, are kept on the server (one process, see the
+# Dockerfile), and the browser only holds their key. Their number is bounded, so a simulation that
+# was dropped has to be opened again.
 _OPENED: OrderedDict = OrderedDict()
 _OPENED_LOCK = threading.Lock()
 _OPENED_MAX = 8
@@ -136,7 +143,7 @@ MAX_UPLOAD_MB = 20
 
 
 def remember_opened(saved: tuple) -> str:
-    """Key for a saving.loads() tuple, until _OPENED_MAX others were opened after it."""
+    """Key for a saving.loads() tuple. It stays valid until _OPENED_MAX others are opened after it."""
     key = hashlib.sha256(saving.dumps(*saved).encode()).hexdigest()
     with _OPENED_LOCK:
         _OPENED[key] = saved
@@ -147,8 +154,8 @@ def remember_opened(saved: tuple) -> str:
 
 
 def load_run(run: dict) -> dict | None:
-    """The run's targets, config, background, result, elapsed and source (file name if it
-    was opened from a saved simulation); None if that one is no longer in memory."""
+    """The targets, config, background, result, elapsed time and source of the run (the file
+    name, if it was opened from a saved simulation), or None if it is no longer in memory."""
     if "opened" in run:
         with _OPENED_LOCK:
             saved = _OPENED.get(run["opened"])
@@ -180,7 +187,8 @@ def describe_background(background: list | None, most: int = 8) -> str:
 
 
 def describe(r: dict) -> str:
-    """A run's parameters in one line -- for an opened one, the form doesn't show them."""
+    """The parameters of a run in one line. Indeed, for an opened simulation, the form does not
+    show them."""
     c = r["config"]
     gases = ", ".join(f"{TargetSpecies(n, x, iso).label} {conc(x)}" for n, x, iso in r["targets"])
     return (f"{gases} · {c.sigma_min:g}–{c.sigma_max:g} cm⁻¹ · L {c.L_cm / 1e5:g} km · "
@@ -195,7 +203,7 @@ def file_name(r: dict) -> str:
 
 
 def csv_zip(result, background: list | None) -> bytes:
-    """save_results_csv()'s files, plus the background gases used, zipped."""
+    """The files of save_results_csv(), together with the background gases used, in a zip."""
     buf = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for path in save_results_csv(result, tmp):
@@ -265,9 +273,9 @@ DEFAULT_GASES = [
 
 
 def isotope_dropdowns(rows: list) -> list:
-    """Per-row options of the gases table's isotope column: the isotopologues of the row's
-    molecule by formula -- HITRAN numbers them 1, 2, 3..., which is easy to confuse with the
-    AFGL codes people know them by (446, 456, 448...)."""
+    """Options of the isotope column of the gases table, for each row: the isotopologues of the
+    molecule of that row, by formula. Indeed, HITRAN numbers them 1, 2, 3..., which is easy to
+    confuse with the AFGL codes that people know (446, 456, 448...)."""
     out = []
     for row in rows:
         mol = row.get("molecule")
@@ -279,7 +287,7 @@ def isotope_dropdowns(rows: list) -> list:
 
 def number_input(key, label, value, min_value=None, max_value=None, step=None, format=None, help=None,
                  hint=False):
-    """hint: a line under the field, filled by a callback (id f"{key}-hint")."""
+    """hint: a line under the field, which a callback fills (id f"{key}-hint")."""
     return html.Div([html.Label(label, title=help, className="field-label", id=f"{key}-label"),
                      dcc.Input(id=key, type="number", value=value, min=min_value, max=max_value, step="any",
                                debounce=True)]
@@ -287,7 +295,7 @@ def number_input(key, label, value, min_value=None, max_value=None, step=None, f
 
 
 def micrometres(sigma) -> str:
-    """'= 2.2753 µm' under a wavenumber field, so nobody has to convert it by hand."""
+    """'= 2.2753 µm' under a wavenumber field, so that nobody has to convert it by hand."""
     return f"= {1e4 / sigma:.4f} µm" if isinstance(sigma, (int, float)) and sigma > 0 else ""
 
 
@@ -297,9 +305,9 @@ def wavenumbers(wavelength) -> str:
 
 
 def range_cm(start, end, unit: str) -> tuple:
-    """The search range in cm⁻¹ from the From / To fields, in cm⁻¹ or µm. In µm From is the
-    shorter wavelength, i.e. the higher wavenumber: σ = 10⁴ / λ swaps the ends. (None, None)
-    if a µm value isn't positive -- it has no wavenumber."""
+    """The search range in cm⁻¹, from the From / To fields in cm⁻¹ or µm. In µm, From is the
+    shorter wavelength, i.e. the higher wavenumber, so σ = 10⁴ / λ swaps the ends. We return
+    (None, None) if a value in µm is not positive, since it has no wavenumber."""
     if unit != "um":
         return start, end
     if not (isinstance(start, (int, float)) and isinstance(end, (int, float)) and start > 0 and end > 0):
@@ -308,27 +316,28 @@ def range_cm(start, end, unit: str) -> tuple:
 
 
 def scan_width_um(delta_sigma, sigma_min, sigma_max) -> str:
-    """'≈ 0.284 nm at 2.274 µm': the scan width in wavelength at the middle of the search range
-    (Δλ = 10⁷ Δσ / σ² nm, so it changes along the range) -- in nm, a scan is a fraction of a nm
-    in the near-IR. sigma_min / sigma_max in cm⁻¹."""
+    """'≈ 0.284 nm at 2.274 µm': the scan width in wavelength, at the middle of the search range.
+    Indeed, Δλ = 10⁷ Δσ / σ² nm, so it changes along the range. We give it in nm, since in the
+    near-IR a scan is a fraction of a nm. sigma_min / sigma_max are in cm⁻¹."""
     if not all(isinstance(v, (int, float)) and v > 0 for v in (delta_sigma, sigma_min, sigma_max)):
         return ""
     middle = (sigma_min + sigma_max) / 2
     return f"≈ {1e7 * delta_sigma / middle ** 2:.3g} nm at {1e4 / middle:.3f} µm"  # no break before units
 
 
-# the search time grows with the number of lines in the range; ~2 min for 2000-9000 cm⁻¹
-# with the default gases, more with many gases or isotopologues
+# The search time grows with the number of lines in the range: about 1-2 min for 2000-9000 cm⁻¹
+# with the default gases, and more with many gases or isotopologues.
 WIDE_RANGE_CM = 500
 
-# "absorption" is 1 - T, not the absorbance -log10(T) chemists also call absorption
+# "absorption" is 1 - T, and not the absorbance -log10(T) that chemists also call absorption
 ABSORPTION_HELP = "Absorption = 1 − transmission (not the absorbance −log₁₀ T)"
 
 FIELDS = ["L_km", "delta_sigma", "P_mbar", "T_C", "sigma_min", "sigma_max", "min_abs", "max_abs",
           "interference_max", "with_background", "range_unit"]
 
-# Asked by the HITRAN team: cite HITRAN and HAPI, give the data's retrieval date (HITRAN is
-# updated continuously), and don't let this tool pass for official HITRAN software.
+# As the HITRAN team asked, we cite HITRAN and HAPI, we give the retrieval date of the data
+# (since HITRAN is updated continuously), and we make clear that this tool is not official
+# HITRAN software.
 CITATIONS = [
     ("I. E. Gordon, L. S. Rothman, R. J. Hargreaves et al., The HITRAN2024 molecular spectroscopic database, "
      "J. Quant. Spectrosc. Radiat. Transfer 353, 109807 (2026)", "https://doi.org/10.1016/j.jqsrt.2026.109807"),
@@ -346,7 +355,7 @@ def data_note() -> str:
             "editions, so the results can change with the version of the data.")
 
 
-# the repository's README: how to use the app, the method, how to cite SpectralFinder
+# the README of the repository: how to use the app, how the method works, and how to cite it
 README_URL = "https://github.com/SENSE-EPFL/spectralfinder#readme"
 
 
@@ -363,7 +372,7 @@ def footer() -> html.Footer:
 
 app = Dash(__name__, title="SpectralFinder")
 server = app.server
-# replaces Streamlit's /_stcore/health: used by the Dockerfile HEALTHCHECK and the Kubernetes probes
+# it replaces Streamlit's /_stcore/health, and the Dockerfile HEALTHCHECK and the Kubernetes probes use it
 server.route("/health")(lambda: "ok")
 
 app.layout = html.Div([
@@ -371,7 +380,7 @@ app.layout = html.Div([
         html.Div([html.H1("SpectralFinder"),
                   html.P("Spectral windows where several gases can be measured in one scan.", className="tagline")]),
         html.Div([
-            # text size, remembered in the browser (assets/text_size.js)
+            # text size, which the browser remembers (assets/text_size.js)
             html.Button("A−", title="Smaller text", className="tool", **{"data-text-size": "-1"}),
             html.Button("A+", title="Larger text", className="tool", **{"data-text-size": "+1"}),
             html.A("Documentation", href=README_URL, target="_blank", rel="noopener", className="tool",
@@ -424,7 +433,7 @@ app.layout = html.Div([
                 html.Div([
                     dcc.RadioItems([{"label": " cm⁻¹", "value": "cm"}, {"label": " µm", "value": "um"}], "cm",
                                    id="range_unit", inline=True, className="unit-switch field"),
-                    html.Div(className="field"),  # keeps From / To side by side below the switch
+                    html.Div(className="field"),  # keeps From and To side by side, below the switch
                     number_input("sigma_min", "From (cm⁻¹)", value=4394.65, format="%g", hint=True),
                     number_input("sigma_max", "To (cm⁻¹)", value=4401.65, format="%g", hint=True,
                                  help="The full 2000–9000 cm⁻¹ range takes about one to two minutes."),
@@ -490,8 +499,8 @@ app.layout = html.Div([
                 ], className="actions"),
             ], className="section-head"),
             html.Div(id="summary"),
-            # one window at a time (best first); the others one click away, or all of them compared
-            # in a collapsed table
+            # one window at a time (the best first); the others are one click away, or all of them
+            # can be compared in a collapsed table
             html.Div([
                 html.Button("‹ Previous", id="prev", className="nav-prev"),
                 html.Span(id="window-pos", className="window-pos"),
@@ -510,7 +519,7 @@ app.layout = html.Div([
     footer(),
 ], className="page")
 
-# dark mode follows the system setting, like Streamlit did; the switch toggles it in the browser
+# dark mode follows the setting of the system, as Streamlit did, and the switch toggles it in the browser
 app.clientside_callback("() => matchMedia('(prefers-color-scheme: dark)').matches ? [' Dark mode'] : []",
                         Output("dark", "value"), Input("dark", "id"))
 app.clientside_callback("v => (document.documentElement.classList.toggle('dark', v.length > 0), 'theme-switch')",
@@ -520,8 +529,8 @@ app.clientside_callback("v => (document.documentElement.classList.toggle('dark',
 @app.callback(Output("sigma_min-hint", "children"), Output("sigma_max-hint", "children"),
               Input("sigma_min", "value"), Input("sigma_max", "value"), Input("range_unit", "value"))
 def wavelengths(start, end, unit):
-    """Under each range field, the same value in the other unit; under To, a warning when the
-    range is wide enough to take minutes."""
+    """Under each range field, the same value in the other unit. In addition, under To, a warning
+    when the range is wide enough to take minutes."""
     other = wavenumbers if unit == "um" else micrometres
     lo, hi = range_cm(start, end, unit)
     wide = isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and hi - lo > WIDE_RANGE_CM
@@ -540,12 +549,12 @@ def scan_width_hint(delta_sigma, start, end, unit):
               Input("range_unit", "value"), State("sigma_min", "value"), State("sigma_max", "value"),
               prevent_initial_call=True)
 def switch_range_unit(unit, start, end):
-    """Same range, in the other unit: From stays the smaller number (the ends swap)."""
+    """The same range, in the other unit. From stays the smaller number, so the ends swap."""
     symbol = "µm" if unit == "um" else "cm⁻¹"
     labels = f"From ({symbol})", f"To ({symbol})"
     if not all(isinstance(v, (int, float)) and v > 0 for v in (start, end)):
         return no_update, no_update, *labels
-    # enough digits that switching back and forth gives the same numbers again
+    # enough digits, so that switching back and forth gives the same numbers again
     if unit == "um":
         return round(1e4 / end, 7), round(1e4 / start, 7), *labels
     return round(1e4 / end, 3), round(1e4 / start, 3), *labels
@@ -572,7 +581,7 @@ def edit_background(_, __, rows):
 
 @app.callback(Output("with_background", "options"), Input("background", "data"))
 def background_label(rows):
-    """' Background gases (42)', '(43, edited)' once it differs from the standard list."""
+    """' Background gases (42)', or '(43, edited)' once it differs from the standard list."""
     background, _ = background_from_table(rows)
     edited = describe_background(background).startswith("background: standard except")
     return [{"label": f" Background gases ({len(background)}{', edited' if edited else ''})", "value": "on"}]
@@ -580,8 +589,8 @@ def background_label(rows):
 
 def check(gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min, sigma_max, min_abs, max_abs,
           interference_max, with_background, range_unit="cm"):
-    """(targets, background or None if switched off, errors). sigma_min / sigma_max are the From / To
-    fields, in range_unit."""
+    """(targets, background or None if it is switched off, errors). sigma_min / sigma_max are the
+    From / To fields, in range_unit."""
     sigma_min, sigma_max = range_cm(sigma_min, sigma_max, range_unit)
     targets, errors = targets_from_table(pd.DataFrame(gases))
     background = None
@@ -629,7 +638,7 @@ def search(_, gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min
     except ServerBusy:
         return None, html.Div("The server is busy with other searches, so please try again in a few minutes.",
                               className="error")
-    except BrokenProcessPool:  # a worker died (e.g. out of memory): start a fresh pool
+    except BrokenProcessPool:  # a worker died (e.g. out of memory), so we start a new pool
         search_pool.cache_clear()
         return None, html.Div("The search failed, maybe because the server is overloaded. Please try again, or narrow the spectral range.",
                               className="error")
@@ -638,14 +647,14 @@ def search(_, gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min
 
 
 @app.callback(Output("run", "data", allow_duplicate=True), Output("open-error", "children"),
-              Output("open", "contents"),  # cleared, so opening the same file again triggers this
+              Output("open", "contents"),  # cleared, so that opening the same file again triggers this
               Input("open", "contents"), State("open", "filename"), prevent_initial_call=True)
 def open_simulation(contents, name):
     if contents is None:
         return no_update, no_update, no_update
     try:
         saved = saving.loads(base64.b64decode(contents.split(",", 1)[1]), STANDARD_BACKGROUND)
-    except (ValueError, IndexError) as exc:  # binascii.Error is a ValueError
+    except (ValueError, IndexError) as exc:  # binascii.Error is also a ValueError
         return no_update, html.Div(f"Can't open {name}: {exc}", className="error"), None
     return dict(opened=remember_opened(saved), name=name), None, None
 
@@ -676,7 +685,8 @@ RESULT_OUTPUTS = [  # what results() fills, in this order (see _empty())
 
 
 def _empty(**values) -> dict:
-    """Every output of results() with nothing to show, overridden by `values` ({'id.prop': value})."""
+    """Every output of results() with nothing to show, except those given in `values`
+    ({'id.prop': value})."""
     out = {f"{c}.{p}": None for c, p in RESULT_OUTPUTS}
     out.update({"summary.children": [], "results-section.hidden": True, "window-nav.hidden": True,
                 "windows-box.hidden": True, "window-pos.children": "", "prev.disabled": True,
@@ -688,7 +698,7 @@ def _empty(**values) -> dict:
 
 
 @app.callback([Output(c, p) for c, p in RESULT_OUTPUTS],
-              # the clicked cell is cleared right away: the whole row is highlighted instead
+              # we clear the clicked cell right away, and highlight the whole row instead
               Output("windows", "active_cell"), Output("windows", "selected_cells"),
               Input("run", "data"), Input("windows", "active_cell"), Input("prev", "n_clicks"),
               Input("next", "n_clicks"), Input("window-select", "value"), Input("dark", "value"),
@@ -702,8 +712,8 @@ def _results(run, cell, picked, dark, selected) -> dict:
     if run is None:
         return _empty()
 
-    # the browser only keeps the search inputs (dcc.Store); the result comes back from run_search's
-    # cache, or from the opened simulations
+    # the browser only keeps the inputs of the search (dcc.Store), so the result comes back from the
+    # cache of run_search, or from the opened simulations
     r = load_run(run)
     if r is None:
         return _empty(**{"results-section.hidden": False, "summary.children": [html.Div(
@@ -714,7 +724,7 @@ def _results(run, cell, picked, dark, selected) -> dict:
     color = {n: palette[i % len(palette)] for i, n in enumerate(labels)}
 
     summary = []
-    if r["source"]:  # the form above still shows its own values, not the file's
+    if r["source"]:  # since the form above still shows its own values, and not those of the file
         summary.append(html.Div([html.B(f"Opened from {r['source']}"), f": {describe(r)}"], className="info"))
     n, dropped = len(result.windows), result.n_rejected_interference
     stats = [html.Span([html.B(n), f" window{'s' * (n != 1)} found"], className="stat")]
@@ -724,14 +734,14 @@ def _results(run, cell, picked, dark, selected) -> dict:
         stats.append(html.Span([html.B(f"{r['elapsed']:.0f} s")], className="stat"))
     summary.append(html.Div(stats, className="stats"))
     background_note = describe_background(r["background"])
-    if not r["source"] and not background_note.startswith("standard"):  # the banner already says it
+    if not r["source"] and not background_note.startswith("standard"):  # otherwise, the banner already says it
         summary.append(html.P(background_note[0].upper() + background_note[1:], className="caption"))
     if not result.windows:
         summary.append(html.Div("No window meets the criteria. Therefore, try another spectral range or a "
                                 "higher interference limit.", className="warning"))
         return _empty(**{"summary.children": summary, "results-section.hidden": False})
 
-    # a new search shows the best window; then the buttons, the menu or a row of the table
+    # a new search shows the best window; then, the buttons, the menu or a row of the table choose it
     current = (selected or [0])[0]
     choice = {"run": 0, "prev": current - 1, "next": current + 1,
               "windows": cell["row"] if cell else current,
@@ -775,7 +785,8 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
     ink = INK_DARK if dark else INK_LIGHT
 
     fig = go.Figure()
-    # Interferers dashed, in the palette slots after the targets' (all grey, they couldn't be told apart)
+    # Interferers are dashed, in the palette slots after those of the targets (in grey, they could not
+    # be told apart)
     palette = SERIES_DARK if dark else SERIES_LIGHT
     for j, itf in enumerate([i for i in c.interferers if i.label in others][:3]):
         grid, alpha = others[itf.label]
@@ -785,7 +796,8 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
     for g, (grid, alpha) in spectra.items():
         fig.add_trace(go.Scatter(x=grid, y=alpha, name=g, line=dict(color=color[g], width=2),
                                  hovertemplate="α = %{y:.2e}"))
-    # selected peaks: a ring in the gas's color, the label in ink (text never wears the series color)
+    # selected peaks: a ring in the colour of the gas, and the label in ink (text never takes the
+    # colour of a series)
     peaks = [(g, c.peak_position[g], c.peak_alpha[g], c.transmission[g], 14) for g in labels]
     peaks += [(p.species, p.position, p.alpha, p.transmission, 9) for p in c.extra_peaks]
     for g, pos, a, tr, size in peaks:
@@ -798,7 +810,7 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
                                                      size=12 if main else 11)))
     fig.update_yaxes(type="log", title="α (cm⁻¹)", exponentformat="power", dtick=1,  # decades only
                      gridcolor=ink["grid"], linecolor=ink["axis"], tickfont=dict(color=ink["muted"]))
-    # zooming out stops at the window's edges: the spectrum is only computed over its scan width
+    # zooming out stops at the edges of the window, since we only compute the spectrum over its scan width
     fig.update_xaxes(title="wavenumber (cm⁻¹)", tickformat=".2f", range=[c.lo, c.hi], showspikes=True,
                      minallowed=c.lo, maxallowed=c.hi,
                      spikemode="across", spikethickness=1, spikedash="solid", spikecolor=ink["muted"],
@@ -810,7 +822,7 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor=ink["surface"],
                       hoverlabel=dict(bgcolor=ink["surface"], font=dict(color=ink["primary"])))
 
-    # the key numbers first: where the window is, how much each gas absorbs, the worst interference
+    # the key numbers first: where the window is, how much each gas absorbs, and the worst interference
     lo_abs, hi_abs = 100 * (1 - config.transmission_max), 100 * (1 - config.transmission_min)
     tiles = [html.Div([html.Span("Center", className="tile-label"),
                        html.Span(f"{c.center:.3f} cm⁻¹", className="tile-value"),
@@ -852,7 +864,7 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
                          "T (%/K)": c.temperature_coeff.get(g, float("nan"))})
         if not c.transmission_ok[g]:
             red.append({"if": {"row_index": i, "column_id": "absorption (%)"}, **RED})
-    for p in c.extra_peaks:  # in the absorption range by construction
+    for p in c.extra_peaks:  # they are in the absorption range by construction
         gas_rows.append({"gas": f"{p.species} (other line)", "peak (cm⁻¹)": p.position,
                          "absorption (%)": 100 * (1 - p.transmission), "interference (%)": 100 * p.interference,
                          "main interferer": "–", "T (%/K)": p.temperature_coeff})
@@ -892,11 +904,11 @@ def window_detail(result, choice: int, labels: list, color: dict, config, dark: 
 
 
 def times(factor: float) -> str:
-    """'×2,600' -- 2 significant digits, thousands separated, instead of '2.6e+03'."""
+    """'×2,600': 2 significant digits, with separated thousands, instead of '2.6e+03'."""
     return f"×{float(f'{factor:.2g}'):,.0f}" if factor >= 10 else f"×{factor:.2g}"
 
 
-# A search worker (spawn) re-imports this file as __mp_main__ and must not start
-# the server, only see the definitions above.
+# A search worker (spawn) imports this file again as __mp_main__. Therefore, it must not start
+# the server, but only see the definitions above.
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8501)
