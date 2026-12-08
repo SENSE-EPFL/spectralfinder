@@ -444,7 +444,35 @@ def draw_criteria():
     return fig
 
 
+# The sketches split into four figures, one for each part of the method in the report, with the
+# panels relettered (a), (b)... inside each figure. Every panel keeps the size it has in the 3 x 3
+# grid, so a row of two is drawn 2/3 as wide and included at 2/3 of the text width.
+ROWS = {
+    "sketches_stage1": [sketch_line_in_window, sketch_separation],
+    "sketches_stage2": [sketch_peak, sketch_ranking],
+    "sketches_checks1": [sketch_interference, sketch_saturation, sketch_temperature],
+    "sketches_checks2": [sketch_extra_peaks, sketch_background_limit],
+}
+
+
+def draw_row(sketches):
+    fig, axes = plt.subplots(1, len(sketches), figsize=(W * len(sketches) / 3, 5.5 / 3 + 0.05),
+                             layout="constrained", squeeze=False)
+    fig.get_layout_engine().set(w_pad=0.03, h_pad=0.03, wspace=0.05, rect=(0, 0, 0.985, 1))
+    for k, (ax, draw) in enumerate(zip(axes.flat, sketches)):
+        draw(ax)
+        title = ax.get_title(loc="left")  # 'A · A line of every gas?' -> '(a) A line of every gas?'
+        ax.set_title(f"({'abc'[k]}) {title.split(' · ', 1)[1]}", fontsize=SMALL + 1, fontweight="bold",
+                     loc="left", pad=4, color=INK)
+    return fig
+
+
 def main():
+    for name, sketches in ROWS.items():
+        fig = draw_row(sketches)
+        fig.savefig(OUT / f"{name}.pdf")
+        plt.close(fig)
+        print(f"saved {OUT / name}.pdf")
     for name, draw in [("workflow", draw_workflow), ("workflow_criteria", draw_criteria)]:
         fig = draw()
         fig.savefig(OUT / f"{name}.pdf")
