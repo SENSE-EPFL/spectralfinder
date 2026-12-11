@@ -15,7 +15,7 @@ The web application is available at https://spectralfinder.epfl.ch.
 
 If you use SpectralFinder, please cite it as follows:
 
-> Bruttin, L., Grilli, R., Chappellaz, J., & Thomas, E. (2026). *SpectralFinder* (version 1.2.0)
+> Bruttin, L., Grilli, R., Thomas, E., & Chappellaz, J. (2026). *SpectralFinder* (version 1.3.0)
 > [Software]. https://github.com/SENSE-EPFL/spectralfinder
 
 We will add the DOI here with the first release archived on Zenodo. The same reference is also in
@@ -330,3 +330,9 @@ The reference case of the project, from the supervisors, is the following: CH4 (
   4175.1 window at the three pressures).
 - `oasis_comparison.py`: the comparison with OASIS of the report (its recommended windows for the
   SubOcean gases, and one spectrum computed by both tools).
+
+## License
+
+SpectralFinder is released under the MIT License (see `LICENSE`), Copyright (c) 2026 EPFL/CNRS,
+L. Bruttin, R. Grilli, E. Thomas, J. Chappellaz. However, the HITRAN data that it downloads keep
+their own terms of use (see [Data](#data)).

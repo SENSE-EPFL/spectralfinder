@@ -16,14 +16,14 @@ authors:
     given-names: Roberto
     affiliation: "Univ. Grenoble Alpes, CNRS, IRD, Grenoble INP, INRAE, IGE, Grenoble, France"
     orcid: "https://orcid.org/0000-0001-5636-264X"
+  - family-names: Thomas
+    given-names: Evan
+    affiliation: "École Polytechnique fédérale de Lausanne, EPFL Valais Wallis, Sion, 1951, Switzerland"
+    orcid: "https://orcid.org/0000-0001-7564-4116"
   - family-names: Chappellaz
     given-names: Jérôme
     affiliation: "SENSE laboratory, École Polytechnique Fédérale de Lausanne (EPFL), Switzerland"
     orcid: "https://orcid.org/0000-0002-9117-2961"
-  - family-names: Thomas
-    given-names: E.
-    affiliation: "École Polytechnique fédérale de Lausanne, EPFL Valais Wallis, Sion, 1951, Switzerland"
-    orcid: "https://orcid.org/0000-0001-7564-4116"
 repository-code: "https://github.com/SENSE-EPFL/spectralfinder"
 url: "https://spectralfinder.epfl.ch"
 keywords:
@@ -33,7 +33,8 @@ keywords:
   - spectral window selection
   - isotopologues
   - trace gases
-version: 1.2.0
+version: 1.3.0
+license: MIT
 references:
   - type: article
     title: The HITRAN2024 molecular spectroscopic database
