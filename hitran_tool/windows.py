@@ -1,5 +1,4 @@
-"""Search and ranking of the candidate spectral windows, in TWO STAGES (following the
-workflow proposed by the supervisors), plus the diagnostics of each window.
+"""Search and ranking of the candidate spectral windows, in TWO STAGES, plus the diagnostics of each window.
 
   STAGE 1: a fast and coarse search of candidates, over the FULL search range.
     In this stage, we only use the POSITIONS of the lines and a cheap estimate of their
@@ -83,85 +82,50 @@ class TargetSpecies:
 
 @dataclass
 class SearchConfig:
-    sigma_min: float  # cm^-1
+    """Instrument and search settings. The README (Inputs) explains each choice in more detail."""
+    sigma_min: float  # search range, cm^-1
     sigma_max: float  # cm^-1
-    L_cm: float  # KNOWN, fixed path length of the real instrument (cm), which we do not optimise
-    delta_sigma: float = 0.35  # window width, cm^-1. It is a real hardware constraint (for example,
-    # the current-tuning range of a DFB laser is typically about 0.3-0.55 cm^-1), so we NEVER derive it
+    L_cm: float  # path length of the instrument (cm), fixed: we do not optimise it
+    delta_sigma: float = 0.35  # scan width, cm^-1, fixed by the laser (DFB: about 0.3-0.55 cm^-1)
     T: float = 296.0  # K
     P: float = 1.0  # atm
-    # A line counts as "strong" (it proposes a candidate) if its ESTIMATED intensity
-    # (sw * n_total(P,T) * mole_fraction, the same quantity as the stage-1 estimate, see the
-    # docstring of find_combined_windows) is at least proxy_cutoff. We filter on this estimate
-    # rather than on the raw HITRAN sw, because it puts every species on the same physical
-    # footing, whatever its concentration. Indeed, a raw-sw cutoff is not comparable between a
-    # 1 ppm trace gas and 30 % of H2O (a "weak" H2O line still absorbs more than a "strong" N2O
-    # one). On the other hand, comparing each line with the strongest line of the SAME species
-    # elsewhere in the range does not work either. Indeed, CH4 and N2O have much stronger
-    # fundamental bands elsewhere in 2000-9000 cm^-1 than in a combination-band region such as
-    # 2270 or 2570 nm. As a result, such a region looked artificially weak by comparison, and it
-    # disappeared from the results.
-    proxy_cutoff: float = 1e-12  # cm^-2, the same unit as the stage-1 estimate
-    n_separation: float = 3.0  # required gap between targets = n_separation * max(FWHM); we reject closer ones
-    # Acceptable range of I/I0 = exp(-alpha*L_cm). Below transmission_min, the absorption is too
-    # strong (saturated); above transmission_max, it is too weak to be measured. Note that I/I0
-    # is HIGH for a weak absorption and LOW for a strong one. Therefore, aiming at e.g. 5-20 % of
-    # absorption means I/I0 in [0.80, 0.95] (= 1-0.20, 1-0.05), and NOT [0.05, 0.20].
+    # A line proposes a candidate if its estimated intensity (sw * n_total * mole_fraction, as in
+    # stage 1) reaches proxy_cutoff. We use this estimate rather than the raw sw, so that a 1 ppm
+    # gas and 30 % of H2O are compared on the same footing.
+    proxy_cutoff: float = 1e-12  # cm^-2
+    n_separation: float = 3.0  # required gap between targets = n_separation * max(FWHM)
+    # Target range of the transmission I/I0 = exp(-alpha*L). Note that I/I0 is HIGH for a weak
+    # absorption: 5-20 % of absorption means I/I0 in [0.80, 0.95].
     transmission_min: float = 0.80
     transmission_max: float = 0.95
-    # It sets CombinedWindowResult.transmission_ok and the ranking, but it does not filter.
-    # We can also derive the weak end of the range from the noise, instead of a fixed %. Indeed,
-    # with a signal-to-noise ratio of the spectrum (typically about 1000), an absorption A is
-    # seen with an SNR of A * spectrum_snr. Therefore, if spectrum_snr is set, the weakest
-    # acceptable absorption is snr_min / spectrum_snr, the same rule for every species, and it
-    # REPLACES transmission_max (= 1 - snr_min / spectrum_snr, e.g. 1000 and 10 -> 1 % -> 0.99).
+    # Optional: the weak end of the range from the noise. If spectrum_snr is set, the weakest
+    # absorption is snr_min / spectrum_snr, which replaces transmission_max (1000, 10 -> 0.99).
     spectrum_snr: float | None = None
     snr_min: float = 10.0
-    # Saturation filter: the TOTAL transmission that the detector sees, anywhere across the
-    # scanned window (all targets and all interferers summed), must stay at or above this
-    # value. By default, it is 0, i.e. off. Indeed, a strong absorption is visible on the
-    # spectrum anyway, and how much it matters depends on the technique (baseline). In any
-    # case, we always report the value (CombinedWindowResult.window_min_transmission).
+    # Lowest total transmission allowed anywhere in the scan (all species). 0 = off; we report it anyway.
     window_transmission_min: float = 0.0
-    # How the interference enters the selection (in any case, we always report it):
-    #   'filter'   -- (default) we drop the windows where the interference of any target exceeds
-    #                 interference_max, using the full interference (background CSV included,
-    #                 i.e. the reported value);
-    #   'none'     -- not at all (rank = species in the transmission range, then distance to it);
-    #   'tiebreak' -- rank = species in the transmission range, then the LOWEST worst interference;
-    #   'score'    -- one score, without "species in range" first: distance to the range (in
-    #                 decades, see _range_penalty) + interference_weight * log10(1 + worst /
-    #                 interference_max). As a result, interference_max costs about 0.3 decade,
-    #                 i.e. as much as being a factor 2 away from the range.
-    # However, 'tiebreak' and 'score' need the interference of EVERY stage-2 candidate. Therefore,
-    # they only use the other targets and the isotopologues of the targets (not the background
-    # CSV, which makes it about 10 times cheaper).
+    # How the interference enters the selection (we always report it):
+    #   'filter'   -- (default) drop the windows where a target exceeds interference_max;
+    #   'none'     -- ignore it;
+    #   'tiebreak' -- rank by species in range, then by the lowest interference;
+    #   'score'    -- one score: distance to the range + interference_weight * log10(1 + worst / interference_max).
+    # 'tiebreak' and 'score' leave out the background gases, since they need every candidate.
     rank_by_interference: str = "filter"
-    # Which line or peak represents each gas in a window. With True (default), we take the one
-    # whose absorption is CLOSEST TO THE TARGET RANGE (the strongest one among equally good ones).
-    # Indeed, at high concentration, the strongest line saturates while weaker ones are usable.
-    # With False, we always take the strongest line, and a taller top whenever there is one (the
-    # behaviour of the first version, made for trace gases).
+    # True: each gas is represented by its line closest to the target range (useful when the
+    # strongest one saturates). False: always by its strongest line.
     pick_lines_for_range: bool = True
     interference_max: float = 0.05
     interference_weight: float = 1.0
     max_windows: int = 10
-    max_stage1_candidates: int = 200  # how many stage-1 candidates get the expensive stage-2 treatment, at most
-    # Step of the spectral grid in stage 2 (cm^-1). We refine the top of each peak BETWEEN grid
-    # points (parabola through log(alpha), see _refine_top), so the step mostly shapes the
-    # plotted curves. However, keep it well below the narrowest FWHM (about 0.008 cm^-1 at
-    # 30 mbar), so that the 3 points around a top stay on the peak and the measured widths
-    # stay accurate.
+    max_stage1_candidates: int = 200  # candidates passed to stage 2, at most
+    # Grid step of stage 2 (cm^-1). Keep it well below the narrowest FWHM (about 0.008 cm^-1 at 30 mbar).
     wavenumber_step: float = 0.002
-    # Temperature sweep (temperature.py): alpha at T, T+dT, ..., T+steps*dT, at constant P.
+    # Temperature sweep: alpha at T, T+dT, ..., T+steps*dT, at constant P.
     temperature_step_K: float = 1.0
     temperature_steps: int = 5
-    # Isotope ratios: we flag them when |T coefficient of the ratio| * temperature_stability_K >
-    # ratio_precision. Indeed, a measurement cell is easily stabilised to about 0.1-0.2 K, and to
-    # about 0.01 K with effort, while isotope ratios typically need about 1 permil.
+    # An isotope ratio is flagged when |its T coefficient| * temperature_stability_K > ratio_precision.
     temperature_stability_K: float = 0.1
     ratio_precision: float = 1e-3
-
 
 @dataclass
 class ExtraPeak:
