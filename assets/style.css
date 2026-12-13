@@ -133,6 +133,17 @@ html.dark .logo-dark {
     min-height: 20rem;
 }
 
+/* Dash centres the mascot on the whole loading area, so after a search (tall results) it landed far
+   down the page. We put it at the top of the area instead, and it stays in view while scrolling. */
+.results-loading > div:has(> .searching) {
+    align-items: flex-start !important;
+}
+
+.searching {
+    position: sticky;
+    top: 1rem;
+}
+
 .searching {
     display: flex;
     flex-direction: column;
