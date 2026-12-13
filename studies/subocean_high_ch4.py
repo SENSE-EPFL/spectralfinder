@@ -36,7 +36,7 @@ def targets_for(ppm):
     return [TargetSpecies("CH4", ppm_to_fraction(ppm))] + [t for t in run.targets if t.name != "CH4"]
 
 
-if __name__ == "__main__":  # since docs/make_study_figures.py imports the settings above
+if __name__ == "__main__":
     for ppm in CH4_PPM:
         targets = targets_for(ppm)
         print(f"\n{'=' * 30} CH4 = {ppm} ppm  ({config.sigma_min:.2f}-{config.sigma_max:.2f} cm^-1) {'=' * 30}")

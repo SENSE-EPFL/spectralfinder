@@ -317,18 +317,13 @@ The reference case of the project, from the supervisors, is the following: CH4 (
 - `n2o_isotopes.py` and `n2o_report_figure.py`: the isotopologues of N2O (446, 456, 546, 448) in
   ambient air, with the SubOcean instrument. No window measures the four of them together, but the
   site preference (446, 456, 546) passes at 2187.79 cm⁻¹ and 18O (446, 448) at 2195.95 cm⁻¹.
-- `swis_water_isotopes.py`: SWIS, with H2(16)O, H2(18)O and HDO in 100 % water vapour, L = 4.5 km
-  (15 µs ring-down), and everything else as for SubOcean, at 30, 10 and 5 mbar, since the pressure
-  of SWIS is not known yet. At 30 mbar, no window passes, because the pressure-broadened wings of
-  H2(16)O put HDO and H2(18)O above 5 % of interference. On the other hand, 2 windows pass at
-  10 mbar and 5 at 5 mbar. The best one is at 4175.1 cm⁻¹ (all three at 8-15 % absorption,
-  interference at most 1.5 %), but its isotope ratios move by 2-3 ‰ per 0.1 K. Note that the counts
-  at 10 and 5 mbar depend on `max_stage1_candidates`: with 2000 instead of 200, we get 10 windows at
-  5 mbar and 5 at 10 mbar, but none with all three in range, since the two windows above are
-  replaced by neighbouring candidates in the deduplication of stage 1. At 30 mbar, it stays at 0.
-  Figures: `uv run docs/make_study_figures.py` -> `docs/study_a.png`, `docs/study_a_ch4.png` (the
-  SubOcean window at the three CH4 levels), `docs/study_b.png`, `docs/study_b_pressure.png` (the
-  4175.1 window at the three pressures).
+- `swis_water_isotopes.py`: SWIS, with H2(16)O, H2(18)O and HDO (and H2(17)O as a bonus) in 100 %
+  water vapour, L = 4.5 km (15 µs ring-down), at 12 mbar (operated) and 8 mbar (design), and
+  everything else as for SubOcean. Since most candidates fail on interference in pure water, it
+  passes 2000 candidates to stage 2 instead of 200. The best window, at both pressures, is at
+  6564.54 cm⁻¹ (absorption 4.5, 5.5 and 15.7 % at 12 mbar, interference at most 2.6 %). With
+  H2(17)O, no window passes (the closest, at 4162.13 cm⁻¹, has 11.9 % of interference on HDO). It
+  also writes the table and the figure of Section 5.3 of the report to `results/swis_12mbar/`.
 - `oasis_comparison.py`: the comparison with OASIS of the report (its recommended windows for the
   SubOcean gases, and one spectrum computed by both tools).
 
