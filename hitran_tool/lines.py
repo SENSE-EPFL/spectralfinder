@@ -33,7 +33,7 @@ from .species import NAME_TO_ID, _ALIASES, global_isotopologue_ids
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 _FETCH_DIR = DATA_DIR / "_fetch"
 # Server mode: we never download, and only use what is already cached (the public web app
-# comes with a filled data/, see prefetch.py). Therefore, a range that the cache does not
+# comes with a filled data/, see scripts/prefetch.py). Therefore, a range that the cache does not
 # cover raises a ValueError.
 OFFLINE = os.environ.get("HITRAN_OFFLINE", "") not in ("", "0")
 _HAPI_STARTED = False
@@ -96,10 +96,11 @@ def _fetch(molecule: str, table: str, lo: float, hi: float) -> None:
         }
         header = copy.deepcopy(src["header"])
     except Exception as exc:
-        # HITRANonline answers "Failed to retrieve data" when a molecule simply has no line in
-        # [lo, hi] (for example SF6 or CF4 outside their mid-IR bands). Therefore, it is not an
-        # error here.
-        if "Failed to retrieve data" not in str(exc):
+        # HITRANonline answers 404 when a molecule simply has no line in [lo, hi] (for example
+        # SF6 or CF4 outside their mid-IR bands), so we store an empty table. However, HAPI gives
+        # the same message for every other HTTP error, so we check the code itself: a server
+        # error must not be cached as "no line".
+        if getattr(exc.__context__, "code", None) != 404:
             raise
         data = {k: np.empty(0, dtype=t) for k, t in _REQUIRED_COLUMNS.items()}
         header = {}
@@ -108,8 +109,13 @@ def _fetch(molecule: str, table: str, lo: float, hi: float) -> None:
         for ext in (".data", ".header"):
             (_FETCH_DIR / f"{tmp}{ext}").unlink(missing_ok=True)
 
-    np.savez(_npz_path(table), __range__=np.array([lo, hi]), __header__=np.array(json.dumps(header)),
-             __retrieved__=np.array(date.today().isoformat()), **data)
+    # We write to a temporary file first, so that an interrupted write never leaves a broken cache.
+    path = _npz_path(table)
+    part = path.with_name(path.name + ".part")
+    with open(part, "wb") as fh:
+        np.savez(fh, __range__=np.array([lo, hi]), __header__=np.array(json.dumps(header)),
+                 __retrieved__=np.array(date.today().isoformat()), **data)
+    os.replace(part, path)
     _register(table, data, header, lo, hi)
 
 
@@ -133,10 +139,8 @@ def ensure_lines(molecule: str, sigma_min: float, sigma_max: float) -> str:
     the cache does not already cover [sigma_min, sigma_max], we download from HITRANonline
     (in that case, the union of the old and the new range).
 
-    We store the covered range explicitly with the table, rather than deduce it from the
-    positions of the lines. Indeed, real lines sit at discrete and sparse positions, so
-    nu.min() and nu.max() almost never fall exactly on the requested bounds. As a result,
-    comparing with them made this function download again at every call.
+    We store the covered range with the table, rather than deduce it from the positions of the
+    lines, since nu.min() and nu.max() almost never fall exactly on the requested bounds.
     """
     if _ALIASES.get(molecule, molecule) not in NAME_TO_ID:
         raise ValueError(f"Unknown HITRAN molecule name {molecule!r}")
