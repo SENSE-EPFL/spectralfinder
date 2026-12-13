@@ -7,7 +7,7 @@ hitran_tool/lines.py). Therefore, data/ must already cover every molecule of its
 container runs this script when it starts, before the app (see Dockerfile). Indeed, as the
 HITRAN team asked, the image holds no HITRAN data. We skip the molecules already cached over
 the range, so with data/ on a volume, only the first deployment downloads anything, with one
-HITRANonline request per molecule (59), which takes a while.
+HITRANonline request per molecule (61), which takes a while.
 """
 from __future__ import annotations
 

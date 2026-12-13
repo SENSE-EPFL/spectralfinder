@@ -8,9 +8,8 @@ However, HAPI's absorptionCoefficient_Voigt(..., HITRAN_units=False) multiplies 
 cross section by volumeConcentration(p, T) = n_total(p, T) from the ideal gas law. In
 other words, it assumes that the absorber is the ONLY gas present (mole fraction = 1).
 For a trace species at mole fraction x, N = x * n_total(p, T), so we must still
-multiply the array that HAPI returns by x. This is exactly the unit trap flagged in the
-original notes ("mic-mac d'unite"): if we forget this factor, the absorption of a trace
-gas comes out 1/x times too strong (for example 1e5 times for a gas at 10 ppm).
+multiply the array that HAPI returns by x. Without this factor, the absorption of a trace
+gas would come out 1/x times too strong (for example 1e5 times for a gas at 10 ppm).
 """
 from __future__ import annotations
 

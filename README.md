@@ -170,7 +170,7 @@ Therefore, we search in two stages (see the docstring of `hitran_tool/windows.py
 
 As the HITRAN team asked, the Docker image (`Dockerfile`) holds no HITRAN data. Instead, when the
 container starts, `scripts/prefetch.py` downloads from HITRANonline the line lists that are not in `data/`
-yet, with one request per molecule (59 in all, about 410 MB), and then the app starts. Therefore,
+yet, with one request per molecule (61 in all, about 410 MB), and then the app starts. Therefore,
 mount a volume on `/app/data`, so that the download happens only on the first deployment and not on
 every restart. The app itself runs with `HITRAN_OFFLINE=1`, which means that it never downloads
 anything: a search outside 2000-9000 cm⁻¹ is refused with a message. Finally, the retrieval date

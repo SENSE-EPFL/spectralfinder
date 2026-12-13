@@ -25,15 +25,8 @@ ATM_STANDARD_CSV = Path(__file__).resolve().parent / "atm_standard.csv"
 
 
 def _build_name_to_id() -> dict:
-    mapping = {}
-    for molec_id in range(1, 60):
-        try:
-            name = hapi.moleculeName(molec_id)
-        except Exception:
-            continue
-        if name:
-            mapping[name] = molec_id
-    return mapping
+    """Every molecule that HAPI knows (61 in HAPI 1.3), from its table of isotopologues."""
+    return {hapi.moleculeName(m): m for m in sorted({m for m, _ in hapi.ISO})}
 
 
 NAME_TO_ID = _build_name_to_id()

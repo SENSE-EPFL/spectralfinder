@@ -5,11 +5,10 @@ However, HITRAN's gamma_air / gamma_self columns are HALF widths (HWHM) at
 T_ref = 296 K and p_ref = 1 atm. Therefore, we double them explicitly below, and
 this step must not be skipped.
 
-Note that we corrected the initial sketch here: the Doppler broadening depends on
-the temperature and the molecular mass ONLY, and never on pressure (so
-"gamma_dop * P_atm" does not exist). On the other hand, the pressure (collisional)
-broadening is the air + self term. The two mechanisms are independent, and as a
-result they combine into a Voigt profile, not into a plain sum.
+The Doppler broadening depends on the temperature and the molecular mass ONLY, never on
+the pressure. On the other hand, the pressure (collisional) broadening is the air + self
+term. The two mechanisms are independent, so they combine into a Voigt profile, not into a
+plain sum.
 """
 from __future__ import annotations
 
@@ -48,7 +47,7 @@ def lorentz_fwhm(gamma_air: float, gamma_self: float, n_air: float,
 def voigt_fwhm(fwhm_lorentz, fwhm_gauss):
     """Voigt FWHM from the approximation of Olivero & Longbothum (1977), accurate to about
     0.02 %. It works on scalars as well as on numpy arrays."""
-    return 0.5346 * fwhm_lorentz + np.sqrt(0.2166 * fwhm_lorentz**2 + fwhm_gauss**2)  # arrays work too
+    return 0.5346 * fwhm_lorentz + np.sqrt(0.2166 * fwhm_lorentz**2 + fwhm_gauss**2)
 
 
 def voigt_peak_height(fwhm_lorentz, fwhm_gauss):

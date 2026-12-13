@@ -45,8 +45,8 @@ def print_combined_report(result: CombinedSearchResult, names: list | None = Non
                   f"{result.n_rejected_interference} were dropped for interference (> interference_max) "
                   f"and {result.n_rejected_saturated} as saturated (window_transmission_min).")
         else:
-            print("No window found where all targets have a mutually distinguishable line "
-                  "(separation requirement never satisfied).")
+            print("No window found where all targets have a line strong enough and far enough "
+                  "from the others (proxy_cutoff and separation check).")
         return
 
     names = names or list(windows[0].peak_alpha)
@@ -75,8 +75,7 @@ def print_combined_report(result: CombinedSearchResult, names: list | None = Non
         )
         n_ok = sum(c.transmission_ok.values())
         in_range_str = f"{n_ok}/{len(names)}"
-        pair_str = f"{c.worst_pair[0]}/{c.worst_pair[1]}" if c.worst_pair else "-"  # full labels, since
-        # cutting them turned isotopologues such as '(13C)H4' into an unreadable '(1' 
+        pair_str = f"{c.worst_pair[0]}/{c.worst_pair[1]}" if c.worst_pair else "-"  # full labels
         print(
             f"{i:>2} {c.center:>10.3f} [{c.lo:>7.3f},{c.hi:>7.3f}] {peaks} {trans} "
             f"{in_range_str:>9}  {pair_str}"
@@ -108,8 +107,8 @@ def print_combined_report(result: CombinedSearchResult, names: list | None = Non
         "T coeff   = (alpha(T+dT) - alpha(T)) / alpha(T) / dT at that peak, constant P (%/K).\n"
         "interf.   = sum of every other species' alpha at that peak / the target's own alpha there\n"
         "            ('!' above 1%); main = the biggest single contributor. Other species = the\n"
-        "            other targets, the targets' own minor isotopologues, and atm_standard.csv\n"
-        "            gases at their standard concentrations. Not used for ranking.\n"
+        "            other targets, the targets' own minor isotopologues, and the background\n"
+        "            gases. By default, windows above interference_max are dropped.\n"
         "watch     = background gases that would push a target's interference above interference_max\n"
         f"            at the lowest concentration ('!' below {_LIMIT_WARN_FACTOR}x their standard one)."
     )
