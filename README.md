@@ -317,13 +317,15 @@ The reference case of the project, from the supervisors, is the following: CH4 (
 - `n2o_isotopes.py` and `n2o_report_figure.py`: the isotopologues of N2O (446, 456, 546, 448) in
   ambient air, with the SubOcean instrument. No window measures the four of them together, but the
   site preference (446, 456, 546) passes at 2187.79 cm⁻¹ and 18O (446, 448) at 2195.95 cm⁻¹.
-- `swis_water_isotopes.py`: SWIS, with H2(16)O, H2(18)O and HDO (and H2(17)O as a bonus) in 100 %
-  water vapour, L = 4.5 km (15 µs ring-down), at 12 mbar (operated) and 8 mbar (design), and
-  everything else as for SubOcean. Since most candidates fail on interference in pure water, it
-  passes 2000 candidates to stage 2 instead of 200. The best window, at both pressures, is at
-  6564.54 cm⁻¹ (absorption 4.5, 5.5 and 15.7 % at 12 mbar, interference at most 2.6 %). With
-  H2(17)O, no window passes (the closest, at 4162.13 cm⁻¹, has 11.9 % of interference on HDO). It
-  also writes the table and the figure of Section 5.3 of the report to `results/swis_12mbar/`.
+- `swis_water_isotopes.py`: SWIS (Wohleber et al., 2025), with H2(16)O, H2(18)O and HDO (and
+  H2(17)O as a bonus) in 100 % water vapour, with the instrument of the paper and of Roberto:
+  L = 4.5 km (15 µs ring-down), 35 °C, a scan of 0.65 cm⁻¹ (1967.50-1967.75 nm), 8 mbar (design)
+  and 12 mbar (operated), and an absorption range of 1-60 %, since SWIS uses lines of about
+  1e-6 cm⁻¹. Since most candidates fail on interference in pure water, it passes 2000 candidates
+  to stage 2 instead of 200. At 8 mbar, the only window within 7 cm⁻¹ of the laser is the one of
+  SWIS (5082.19 cm⁻¹), with the same three lines as the paper, and it comes 4th over
+  2000-9000 cm⁻¹. At 12 mbar, HDO is overlapped by 6.8 %, and with H2(17)O no window passes. It
+  also writes the table and the figure of Section 5.3 of the report to `results/swis/`.
 - `oasis_comparison.py`: the comparison with OASIS of the report (its recommended windows for the
   SubOcean gases, and one spectrum computed by both tools).
 
