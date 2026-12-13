@@ -35,6 +35,7 @@ keywords:
   - trace gases
 version: 1.3.0
 license: MIT
+doi: 10.5281/zenodo.25151909
 references:
   - type: article
     title: The HITRAN2024 molecular spectroscopic database

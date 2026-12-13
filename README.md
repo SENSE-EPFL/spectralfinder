@@ -15,10 +15,11 @@ The web application is available at https://spectralfinder.epfl.ch.
 
 If you use SpectralFinder, please cite it as follows:
 
-> Bruttin, L., Grilli, R., Thomas, E., & Chappellaz, J. (2026). *SpectralFinder* (version 1.3.0)
-> [Software]. https://github.com/SENSE-EPFL/spectralfinder
+> Bruttin, L., Grilli, R., Thomas, E., & Chappellaz, J. (2026). *SpectralFinder* [Software].
+> Zenodo. https://doi.org/10.5281/zenodo.25151909
 
-We will add the DOI here with the first release archived on Zenodo. The same reference is also in
+This DOI always points to the latest version, and each version also has its own DOI on Zenodo
+(for example 10.5281/zenodo.25151910 for version 1.3.0). The same reference is also in
 `CITATION.cff`, which GitHub reads for its "Cite this repository" button.
 
 ## Data
