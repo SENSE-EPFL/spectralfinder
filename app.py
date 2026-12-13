@@ -21,7 +21,6 @@ from __future__ import annotations
 import base64
 import dataclasses
 import functools
-import hashlib
 import io
 import math
 import multiprocessing
@@ -29,6 +28,8 @@ import os
 import tempfile
 import threading
 import time
+import traceback
+import uuid
 import zipfile
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
@@ -117,8 +118,8 @@ def search_slots() -> threading.BoundedSemaphore:
 
 @functools.lru_cache(maxsize=8)
 def run_search(targets: tuple, config: tuple, background: tuple | None):
-    """Cached on its (hashable) inputs, so changing a display option does not compute it again.
-    background: ((molecule, mole_fraction), ...) or None."""
+    """Cached on its (hashable) inputs, so that the same search asked twice (by one visitor or
+    several) runs only once. background: ((molecule, mole_fraction), ...) or None."""
     slots = search_slots()
     if not slots.acquire(blocking=False):
         raise ServerBusy
@@ -131,43 +132,45 @@ def run_search(targets: tuple, config: tuple, background: tuple | None):
     return future.result()
 
 
-# Opened simulations, like the results of run_search, are kept on the server (one process, see the
-# Dockerfile), and the browser only holds their key. Their number is bounded, so a simulation that
-# was dropped has to be opened again.
-_OPENED: OrderedDict = OrderedDict()
-_OPENED_LOCK = threading.Lock()
-_OPENED_MAX = 8
+# The results shown in the page (new searches and opened simulations) are kept on the server (one
+# process, see the Dockerfile), and the browser only holds their key. Their number is bounded, so a
+# result that was dropped has to be searched or opened again. We never search again in the
+# callbacks that only show or download a result: on a busy server, that could take minutes, or fail.
+# A search result takes about 1 MB, so we keep many. However, an opened file can be up to
+# MAX_UPLOAD_MB (a scan of about 5 cm^-1), so we keep fewer of them, to bound the memory.
+_KEPT_MAX = {"search": 32, "opened": 8}
+_KEPT = {kind: OrderedDict() for kind in _KEPT_MAX}
+_KEPT_LOCK = threading.Lock()
 MAX_UPLOAD_MB = 20
 
 
-def remember_opened(saved: tuple) -> str:
-    """Key for a saving.loads() tuple. It stays valid until _OPENED_MAX others are opened after it."""
-    key = hashlib.sha256(saving.dumps(*saved).encode()).hexdigest()
-    with _OPENED_LOCK:
-        _OPENED[key] = saved
-        _OPENED.move_to_end(key)
-        while len(_OPENED) > _OPENED_MAX:
-            _OPENED.popitem(last=False)
+def keep(saved: tuple, kind: str = "search") -> str:
+    """Key for a (targets, config, background, result) tuple, as saving.loads() gives it. kind is
+    'search' or 'opened', and the key stays valid until _KEPT_MAX[kind] others of its kind are kept
+    after it."""
+    key = f"{kind}-{uuid.uuid4().hex}"
+    with _KEPT_LOCK:
+        store = _KEPT[kind]
+        store[key] = saved
+        while len(store) > _KEPT_MAX[kind]:
+            store.popitem(last=False)
     return key
 
 
 def load_run(run: dict) -> dict | None:
     """The targets, config, background, result, elapsed time and source of the run (the file
     name, if it was opened from a saved simulation), or None if it is no longer in memory."""
-    if "opened" in run:
-        with _OPENED_LOCK:
-            saved = _OPENED.get(run["opened"])
-        if saved is None:
-            return None
-        targets, config, background, result = saved
-        return dict(targets=targets, config=config, background=background, result=result,
-                    elapsed=None, source=run["name"])
-    targets = [tuple(t) for t in run["targets"]]
-    config = tuple(map(tuple, run["config"]))
-    background = None if run["background"] is None else [tuple(b) for b in run["background"]]
-    return dict(targets=targets, config=SearchConfig(**dict(config)), background=background,
-                result=run_search(tuple(targets), config, None if background is None else tuple(background)),
-                elapsed=run["elapsed"], source=None)
+    key = run.get("key") or ""
+    store = _KEPT.get(key.split("-", 1)[0])
+    with _KEPT_LOCK:
+        saved = store.get(key) if store is not None else None
+        if saved is not None:
+            store.move_to_end(key)  # the results in use are dropped last
+    if saved is None:
+        return None
+    targets, config, background, result = saved
+    return dict(targets=targets, config=config, background=background, result=result,
+                elapsed=run.get("elapsed"), source=run.get("name"))
 
 
 def describe_background(background: list | None, most: int = 8) -> str:
@@ -248,8 +251,8 @@ def targets_from_table(table: pd.DataFrame) -> tuple[list, list]:
         name = row.get("molecule")
         if not isinstance(name, str) or not name:
             continue
-        conc = row.get("concentration")
-        if pd.isna(conc) or conc <= 0:
+        amount = row.get("concentration")
+        if pd.isna(amount) or amount <= 0:
             errors.append(f"{name}: concentration missing or zero")
             continue
         iso = 1 if pd.isna(row.get("isotope")) else int(row.get("isotope"))
@@ -257,7 +260,7 @@ def targets_from_table(table: pd.DataFrame) -> tuple[list, list]:
             names = ", ".join(f"{k} = {isotopologue_name(name, k)}" for k in isotopologue_ids(name))
             errors.append(f"{name}: unknown isotope {iso} (possible: {names})")
             continue
-        targets.append((name, float(conc) * UNITS[row.get("unit") or "ppm"], iso))
+        targets.append((name, float(amount) * UNITS[row.get("unit") or "ppm"], iso))
     if not targets and not errors:
         errors.append("add at least one gas to measure")
     return targets, errors
@@ -283,9 +286,9 @@ def isotope_dropdowns(rows: list) -> list:
     return out
 
 
-def number_input(key, label, value, min_value=None, max_value=None, step=None, format=None, help=None,
-                 hint=False):
-    """hint: a line under the field, which a callback fills (id f"{key}-hint")."""
+def number_input(key, label, value, min_value=None, max_value=None, help=None, hint=False):
+    """hint: a line under the field, which a callback fills (id f"{key}-hint"). The browser accepts
+    any decimals (step "any"), and a value outside [min_value, max_value] comes back as None."""
     return html.Div([html.Label(label, title=help, className="field-label", id=f"{key}-label"),
                      dcc.Input(id=key, type="number", value=value, min=min_value, max=max_value, step="any",
                                debounce=True)]
@@ -361,7 +364,7 @@ def footer() -> html.Footer:
     return html.Footer([
         html.P(["How to use SpectralFinder, how the method works and how to cite it: ",
                 html.A("README on GitHub", href=README_URL, target="_blank", rel="noopener")]),
-        html.P(data_note()),
+        html.P(id="data-note"),  # filled at each page load (show_data_note)
         html.P("SpectralFinder uses HITRAN data through HAPI. Therefore, please also cite:"),
         html.Ul([html.Li([text, " ", html.A(url, href=url, target="_blank")]) for text, url in CITATIONS]),
         html.P("We develop SpectralFinder independently at EPFL. In other words, it is not developed, "
@@ -415,14 +418,13 @@ app.layout = html.Div([
             html.Div([
                 html.H3("Instrument"),
                 html.Div([
-                    number_input("L_km", "Effective L (km)", value=7.5, min_value=1e-5, format="%g",
+                    number_input("L_km", "Effective L (km)", value=7.5, min_value=1e-5,
                                  help="L = c·τ (ringdown)"),
-                    number_input("delta_sigma", "Scan width (cm⁻¹)", value=0.55, min_value=0.01, step=0.05,
-                                 format="%g", hint=True,
+                    number_input("delta_sigma", "Scan width (cm⁻¹)", value=0.55, min_value=0.01, hint=True,
                                  help="Width of one laser scan. In wavelength, this width depends on the "
                                       "wavelength, so we show it below for the middle of the search range."),
-                    number_input("P_mbar", "Pressure (mbar)", value=30.0, min_value=0.01, format="%g"),
-                    number_input("T_C", "Temperature (°C)", value=40.0, format="%g"),
+                    number_input("P_mbar", "Pressure (mbar)", value=30.0, min_value=0.01),
+                    number_input("T_C", "Temperature (°C)", value=40.0, min_value=-273),
                 ], className="pair"),
             ], className="group"),
 
@@ -432,16 +434,15 @@ app.layout = html.Div([
                     dcc.RadioItems([{"label": " cm⁻¹", "value": "cm"}, {"label": " µm", "value": "um"}], "cm",
                                    id="range_unit", inline=True, className="unit-switch field"),
                     html.Div(className="field"),  # keeps From and To side by side, below the switch
-                    number_input("sigma_min", "From (cm⁻¹)", value=4394.65, format="%g", hint=True),
-                    number_input("sigma_max", "To (cm⁻¹)", value=4401.65, format="%g", hint=True,
+                    number_input("sigma_min", "From (cm⁻¹)", value=4394.65, hint=True),
+                    number_input("sigma_max", "To (cm⁻¹)", value=4401.65, hint=True,
                                  help="The full 2000–9000 cm⁻¹ range takes about one to two minutes."),
-                    number_input("min_abs", "Min. absorption (%)", value=1.0, min_value=0.01, format="%g",
+                    number_input("min_abs", "Min. absorption (%)", value=1.0, min_value=0.01,
                                  help=f"{ABSORPTION_HELP}. This is the lowest absorption that can be "
                                       "measured reliably, i.e. required SNR / spectrum SNR (10 / 1000)."),
                     number_input("max_abs", "Max. absorption (%)", value=20.0, min_value=0.1, max_value=99.0,
-                                 format="%g", help=ABSORPTION_HELP),
-                    number_input("interference_max", "Max. interference (%)", value=5.0, min_value=0.1,
-                                 format="%g"),
+                                 help=ABSORPTION_HELP),
+                    number_input("interference_max", "Max. interference (%)", value=5.0, min_value=0.1),
                     dcc.Checklist([{"label": " Background gases", "value": "on"}], ["on"], id="with_background",
                                   className="field check"),
                 ], className="pair"),
@@ -496,6 +497,7 @@ app.layout = html.Div([
                     dcc.Download(id="download"),
                 ], className="actions"),
             ], className="section-head"),
+            html.Div(id="download-error"),
             html.Div(id="summary"),
             # one window at a time (the best first); the others are one click away, or all of them
             # can be compared in a collapsed table
@@ -558,15 +560,34 @@ def switch_range_unit(unit, start, end):
     return round(1e4 / end, 3), round(1e4 / start, 3), *labels
 
 
-@app.callback(Output("gases", "dropdown_data"), Input("gases", "data"))
-def isotope_choices(rows):
-    """Each row's isotope menu lists the isotopologues of that row's molecule."""
-    return isotope_dropdowns(rows)
+@app.callback(Output("gases", "data"), Output("gases", "dropdown_data"),
+              Input("add", "n_clicks"), Input("gases", "data"), State("gases", "data_previous"),
+              prevent_initial_call=True)
+def edit_gases(_, rows, previous):
+    """A new row with '+ Add gas'. In addition, a row whose molecule changed goes back to its main
+    isotopologue, since the same number means another isotopologue for another molecule (CH4 3 is
+    (12C)H3D, while CO2 3 is (16O)(12C)(18O)). Finally, each row's isotope menu lists the
+    isotopologues of that row's molecule."""
+    if ctx.triggered_id == "add":
+        rows = rows + [{"molecule": None, "concentration": None, "unit": "ppm", "isotope": 1}]
+    elif previous and len(rows) >= len(previous):
+        # The same rows, or rows added at the end by a paste: the rows that were already there
+        # keep their place, so we compare them one by one. After a deletion, the rows below
+        # move up, so we compare nothing.
+        changed = [i for i, (old, new) in enumerate(zip(previous, rows))
+                   if old.get("molecule") != new.get("molecule") and new.get("isotope") != 1]
+        if not changed:
+            return no_update, isotope_dropdowns(rows)
+        rows = [dict(row, isotope=1) if i in changed else row for i, row in enumerate(rows)]
+    else:
+        return no_update, isotope_dropdowns(rows)
+    return rows, isotope_dropdowns(rows)
 
 
-@app.callback(Output("gases", "data"), Input("add", "n_clicks"), State("gases", "data"), prevent_initial_call=True)
-def add_gas(_, gases):
-    return gases + [{"molecule": None, "concentration": None, "unit": "ppm", "isotope": 1}]
+@app.callback(Output("data-note", "children"), Input("data-note", "id"))
+def show_data_note(_):
+    """The retrieval date of the line data, read at each page load: new downloads change it."""
+    return data_note()
 
 
 @app.callback(Output("background", "data"), Input("add-background", "n_clicks"),
@@ -597,6 +618,8 @@ def check(gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min, si
         errors += background_errors
     if None in (L_km, delta_sigma, P_mbar, T_C, sigma_min, sigma_max, min_abs, max_abs, interference_max):
         return targets, background, errors + ["a value is missing or invalid"]
+    if not 1 <= T_C + 273.15 <= 2500:  # the range of HITRAN's partition functions (TIPS)
+        errors.append("the temperature must be between -272 and 2226 °C")
     if min_abs >= max_abs:
         errors.append("min. absorption must be below max. absorption")
     if sigma_min >= sigma_max:
@@ -629,8 +652,8 @@ def search(_, gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min
     )
     t0 = time.time()
     try:
-        run_search(tuple(targets), tuple(sorted(dataclasses.asdict(config).items())),
-                   None if background is None else tuple(background))
+        result = run_search(tuple(targets), tuple(sorted(dataclasses.asdict(config).items())),
+                            None if background is None else tuple(background))
     except ValueError as exc:
         return None, html.Div(f"Invalid parameters: {exc}", className="error")
     except ServerBusy:
@@ -640,8 +663,11 @@ def search(_, gases, background_table, L_km, delta_sigma, P_mbar, T_C, sigma_min
         search_pool.cache_clear()
         return None, html.Div("The search failed, maybe because the server is overloaded. Please try again, or narrow the spectral range.",
                               className="error")
-    return dict(targets=targets, config=sorted(dataclasses.asdict(config).items()),
-                background=background, elapsed=time.time() - t0), None
+    except Exception as exc:  # e.g. HITRANonline unreachable during a download, or a bug
+        traceback.print_exc()  # into the server log, so that a bug does not go unnoticed
+        return None, html.Div(f"The search failed because of an unexpected error ({type(exc).__name__}: {exc}).",
+                              className="error")
+    return dict(key=keep((targets, config, background, result)), elapsed=time.time() - t0), None
 
 
 @app.callback(Output("run", "data", allow_duplicate=True), Output("open-error", "children"),
@@ -654,19 +680,22 @@ def open_simulation(contents, name):
         saved = saving.loads(base64.b64decode(contents.split(",", 1)[1]), STANDARD_BACKGROUND)
     except (ValueError, IndexError) as exc:  # binascii.Error is also a ValueError
         return no_update, html.Div(f"Can't open {name}: {exc}", className="error"), None
-    return dict(opened=remember_opened(saved), name=name), None, None
+    return dict(key=keep(saved, "opened"), name=name), None, None
 
 
-@app.callback(Output("download", "data"), Input("save", "n_clicks"), Input("save-csv", "n_clicks"),
-              State("run", "data"), prevent_initial_call=True)
+@app.callback(Output("download", "data"), Output("download-error", "children"),
+              Input("save", "n_clicks"), Input("save-csv", "n_clicks"), State("run", "data"),
+              prevent_initial_call=True)
 def download(_, __, run):
     r = load_run(run) if run else None
     if r is None:
-        return no_update
+        return no_update, html.Div("This result is no longer in the server's memory, so please run the search "
+                                   "again or reopen the file before saving it.", className="warning")
     if ctx.triggered_id == "save":
         return dcc.send_string(saving.dumps(r["targets"], r["config"], r["background"], r["result"]),
-                               f"{file_name(r)}.json", type="application/json")
-    return dcc.send_bytes(csv_zip(r["result"], r["background"]), f"{file_name(r)}_csv.zip", type="application/zip")
+                               f"{file_name(r)}.json", type="application/json"), None
+    return dcc.send_bytes(csv_zip(r["result"], r["background"]), f"{file_name(r)}_csv.zip",
+                          type="application/zip"), None
 
 
 def numeric(col: str, decimals: int) -> dict:
@@ -710,12 +739,13 @@ def _results(run, cell, picked, dark, selected) -> dict:
     if run is None:
         return _empty()
 
-    # the browser only keeps the inputs of the search (dcc.Store), so the result comes back from the
-    # cache of run_search, or from the opened simulations
+    # the browser only keeps the key of the result (dcc.Store), and the result itself stays on the
+    # server (keep())
     r = load_run(run)
     if r is None:
         return _empty(**{"results-section.hidden": False, "summary.children": [html.Div(
-            "This simulation is no longer in the server's memory, so please open the file again.", className="warning")]})
+            "This result is no longer in the server's memory, so please run the search again or reopen the file.",
+            className="warning")]})
     result, config = r["result"], r["config"]
     labels = [TargetSpecies(n, x, iso).label for n, x, iso in r["targets"]]
     palette = SERIES_DARK if dark else SERIES_LIGHT
