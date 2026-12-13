@@ -101,6 +101,80 @@ h1 {
     color: var(--sf-text-2);
 }
 
+/* logo next to the title, one file per theme */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.brand-logo {
+    width: 3.25rem;
+    height: 3.25rem;
+    flex: none;
+}
+
+.logo-dark, html.dark .logo-light {
+    display: none;
+}
+
+html.dark .logo-dark {
+    display: block;
+}
+
+.brand-accent {
+    color: var(--sf-accent-text);
+}
+
+/* the mascot: while a search runs (dcc.Loading) and when no window is found */
+/* Before the first result, the loading area is empty (0 px high), so the mascot would sit over the
+   footer: we give it room while it is shown. */
+.results-loading:has(.searching) {
+    min-height: 20rem;
+}
+
+.searching {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+    text-align: center;
+}
+
+.searching .robot {
+    width: 10rem;
+    height: auto;
+    animation: robot-bob 1.6s ease-in-out infinite;
+}
+
+.searching-title {
+    margin: 0.75rem 0 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+@keyframes robot-bob {
+    50% { transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .searching .robot {
+        animation: none;
+    }
+}
+
+.empty-result {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.empty-result .robot {
+    width: 6rem;
+    height: auto;
+    flex: none;
+}
+
 h2 {
     margin: 0;
     font-size: 1.25rem;

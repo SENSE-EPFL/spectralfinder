@@ -372,14 +372,24 @@ def footer() -> html.Footer:
     ], className="footer")
 
 app = Dash(__name__, title="SpectralFinder")
+# Dash only finds a favicon.ico by itself, so we point the page at our SVG icon (assets/favicon.svg)
+app.index_string = app.index_string.replace(
+    "{%favicon%}", f'<link rel="icon" type="image/svg+xml" href="{app.get_asset_url('favicon.svg')}">')
 server = app.server
 # it replaces Streamlit's /_stcore/health, and the Dockerfile HEALTHCHECK and the Kubernetes probes use it
 server.route("/health")(lambda: "ok")
 
 app.layout = html.Div([
     html.Header([
-        html.Div([html.H1("SpectralFinder"),
-                  html.P("Spectral windows where several gases can be measured in one scan.", className="tagline")]),
+        html.Div([
+            # the logo: three absorption peaks framed by brackets, i.e. the window found in the spectrum
+            # (one file per theme, swapped in style.css)
+            html.Img(src=app.get_asset_url("logo.svg"), alt="", className="brand-logo logo-light"),
+            html.Img(src=app.get_asset_url("logo-dark.svg"), alt="", className="brand-logo logo-dark"),
+            html.Div([html.H1(["Spectral", html.Span("Finder", className="brand-accent")]),
+                      html.P("Spectral windows where several gases can be measured in one scan.",
+                             className="tagline")]),
+        ], className="brand"),
         html.Div([
             # text size, which the browser remembers (assets/text_size.js)
             html.Button("A−", title="Smaller text", className="tool", **{"data-text-size": "-1"}),
@@ -515,7 +525,15 @@ app.layout = html.Div([
                        "at its peak, and the values in red are outside the target range.", className="caption"),
             ], id="windows-box", className="compare"),
         ], id="results-section", className="card", hidden=True),
-    ], type="dot", color="var(--sf-accent)"),
+    ],
+        # the mascot while a search runs; delay_show keeps it away from the quick updates (Next,
+        # dark mode), which only redraw the page
+        custom_spinner=html.Div([
+            html.Img(src=app.get_asset_url("robot-search.svg"), alt="", className="robot"),
+            html.P("Searching for windows…", className="searching-title"),
+            html.P("A wide range can take a few minutes.", className="caption"),
+        ], className="searching", role="status"),
+        delay_show=600, parent_className="results-loading"),
     footer(),
 ], className="page")
 
@@ -765,8 +783,11 @@ def _results(run, cell, picked, dark, selected) -> dict:
     if not r["source"] and not background_note.startswith("standard"):  # otherwise, the banner already says it
         summary.append(html.P(background_note[0].upper() + background_note[1:], className="caption"))
     if not result.windows:
-        summary.append(html.Div("No window meets the criteria. Therefore, try another spectral range or a "
-                                "higher interference limit.", className="warning"))
+        summary.append(html.Div([
+            html.Img(src=app.get_asset_url("robot-empty.svg"), alt="", className="robot"),
+            html.Div([html.B("No window meets the criteria."),
+                      html.Span(" Therefore, try another spectral range or a higher interference limit.")]),
+        ], className="warning empty-result"))
         return _empty(**{"summary.children": summary, "results-section.hidden": False})
 
     # a new search shows the best window; then, the buttons, the menu or a row of the table choose it
