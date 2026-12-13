@@ -24,11 +24,8 @@
     window that also fit the absorption range, and how far each background gas can rise
     before the window fails the interference limit.
 
-Doing it the other way around, i.e. computing the full spectra over the whole search
-range before even looking for candidates, is what made the first, single-stage version
-of this function slow (tens of seconds to minutes). Indeed, HAPI's Python loop over the
-lines pays for every line in the range, however little of that range is a plausible
-answer.
+Computing the full spectra over the whole range first would be far slower, since HAPI's
+Python loop pays for every line in the range.
 
 In addition, the selected lines of every PAIR of targets must be at least
 n_separation * max(FWHM) apart; otherwise, their signals cannot be attributed to one gas.
@@ -73,7 +70,6 @@ class TargetSpecies:
     iso_id: int = 1  # HITRAN isotopologue number: 1 = principal, e.g. CH4 iso 2 = (13C)H4
     abundance: float | None = None  # share of the molecule for this isotopologue; None = natural
     # (HITRAN) abundance. Therefore, set it only to simulate a non-natural isotopic composition.
-
     @property
     def label(self) -> str:
         """Key used in every result dict: 'CH4' for iso 1, and the HITRAN formula otherwise."""
@@ -89,21 +85,26 @@ class SearchConfig:
     delta_sigma: float = 0.35  # scan width, cm^-1, fixed by the laser (DFB: about 0.3-0.55 cm^-1)
     T: float = 296.0  # K
     P: float = 1.0  # atm
+
     # A line proposes a candidate if its estimated intensity (sw * n_total * mole_fraction, as in
     # stage 1) reaches proxy_cutoff. We use this estimate rather than the raw sw, so that a 1 ppm
     # gas and 30 % of H2O are compared on the same footing.
     proxy_cutoff: float = 1e-12  # cm^-2
     n_separation: float = 3.0  # required gap between targets = n_separation * max(FWHM)
+
     # Target range of the transmission I/I0 = exp(-alpha*L). Note that I/I0 is HIGH for a weak
     # absorption: 5-20 % of absorption means I/I0 in [0.80, 0.95].
     transmission_min: float = 0.80
     transmission_max: float = 0.95
+
     # Optional: the weak end of the range from the noise. If spectrum_snr is set, the weakest
     # absorption is snr_min / spectrum_snr, which replaces transmission_max (1000, 10 -> 0.99).
     spectrum_snr: float | None = None
     snr_min: float = 10.0
+
     # Lowest total transmission allowed anywhere in the scan (all species). 0 = off; we report it anyway.
     window_transmission_min: float = 0.0
+
     # How the interference enters the selection (we always report it):
     #   'filter'   -- (default) drop the windows where a target exceeds interference_max;
     #   'none'     -- ignore it;
@@ -111,6 +112,7 @@ class SearchConfig:
     #   'score'    -- one score: distance to the range + interference_weight * log10(1 + worst / interference_max).
     # 'tiebreak' and 'score' leave out the background gases, since they need every candidate.
     rank_by_interference: str = "filter"
+
     # True: each gas is represented by its line closest to the target range (useful when the
     # strongest one saturates). False: always by its strongest line.
     pick_lines_for_range: bool = True
@@ -118,14 +120,18 @@ class SearchConfig:
     interference_weight: float = 1.0
     max_windows: int = 10
     max_stage1_candidates: int = 200  # candidates passed to stage 2, at most
+
     # Grid step of stage 2 (cm^-1). Keep it well below the narrowest FWHM (about 0.008 cm^-1 at 30 mbar).
     wavenumber_step: float = 0.002
+
     # Temperature sweep: alpha at T, T+dT, ..., T+steps*dT, at constant P.
     temperature_step_K: float = 1.0
     temperature_steps: int = 5
+
     # An isotope ratio is flagged when |its T coefficient| * temperature_stability_K > ratio_precision.
     temperature_stability_K: float = 0.1
     ratio_precision: float = 1e-3
+
 
 @dataclass
 class ExtraPeak:
@@ -152,7 +158,9 @@ class CombinedWindowResult:
     peak_position: dict  # {species: position of its SELECTED peak, i.e. the top of its curve in the
     # window (see step 7 of find_combined_windows), cm^-1}
     peak_alpha: dict  # {species: alpha at that top, cm^-1, from the real Voigt spectrum (stage 2)}
+
     fwhm: dict  # {species: width of that peak at half height, measured on the curve, cm^-1}
+
     worst_pair: tuple | None  # (name_a, name_b, separation, required), the tightest pair; None if we
     # searched only one target (no pair to check). It is only a diagnostic: every window here
     # already passed the separation check, so it is not a pass/fail flag.
@@ -172,6 +180,7 @@ class CombinedWindowResult:
     score: float = 0.0  # weakest peak_alpha among the species. It is only a diagnostic, and NOT the
     # ranking key: we rank the windows with _rank_key() (species in the transmission range first,
     # then the distance to the range), and not by the raw strength of the peaks alone.
+
     # --- diagnostics, filled for the final windows only (never used for the ranking) ---
     interferers: list = field(default_factory=list)  # [InterfererResult], strongest first
     interference: dict = field(default_factory=dict)  # {species: sum of the alpha of every OTHER species
@@ -316,14 +325,10 @@ def _range_penalty(tau: float, tmin: float, tmax: float) -> float:
     """0 if the optical depth tau = -ln(I/I0) = alpha*L is inside the transmission range
     [tmin, tmax]; otherwise, by how many DECADES of absorption it is off.
 
-    We measure it on tau (proportional to alpha), and not on I/I0. In this way, being 10 times
-    too weak and 10 times too strong both cost exactly 1. On the contrary, on log(I/I0), as in
-    the first version, a weak absorption hardly moves I/I0 away from 1 (10 times too weak cost
-    0.02, and 10 times too strong 0.87), so windows that were too weak were almost never
-    penalised. In addition, we take tau itself (CombinedWindowResult.tau) and not the
-    transmission, because exp(-tau) rounds to exactly 1.0 for a tiny tau, which would come
-    back as tau = 0. Finally, tmin = 0 and tmax = 1 mean "no strong limit" and "no weak
-    limit"."""
+    We measure it on tau (proportional to alpha), and not on I/I0, so that being 10 times too
+    weak and 10 times too strong both cost exactly 1 (on I/I0, a weak absorption hardly moves
+    it away from 1). We also take tau itself rather than exp(-tau), which rounds to 1.0 for a
+    tiny tau. Finally, tmin = 0 and tmax = 1 mean "no strong limit" and "no weak limit"."""
     tau_hi = -log(tmin) if tmin > 0 else inf  # the strongest acceptable absorption
     tau_lo = -log(tmax) if tmax < 1 else 0.0  # the weakest acceptable absorption
     if tau > tau_hi:
@@ -374,8 +379,7 @@ def _rank_key(c: CombinedWindowResult, tmin: float, tmax: float) -> tuple:
     """Final ranking of stage 2. First comes how many species fall in the acceptable
     transmission range: a window good for 3/3 gases beats one good for 1/3, even if that one
     has a stronger raw peak. Then, the total distance to the range of the species that are
-    still outside it breaks the ties. In other words, the raw strength of the peaks (the only
-    criterion of the first version) no longer drives the ranking on its own."""
+    still outside it breaks the ties."""
     n_ok = sum(c.transmission_ok.values())
     penalty = sum(_range_penalty(t, tmin, tmax) for t in c.tau.values())
     return (n_ok, -penalty)
@@ -384,86 +388,56 @@ def _rank_key(c: CombinedWindowResult, tmin: float, tmax: float) -> tuple:
 def find_combined_windows(targets: list, config: SearchConfig,
                           background: dict | None = None) -> CombinedSearchResult:
     """Find the windows in which EVERY target has a line that can be measured and told apart
-    from the others, for a single instrument setting that measures several gases at once, in
-    one scan. This is the actual case of the project: one measurement, in which every target
-    gas is visible.
+    from the others, all in one scan of one instrument.
 
     targets: list of TargetSpecies. Two isotopologues of one molecule are two targets (same
       name, different iso_id).
-    background: {molecule: mole_fraction} of the background gases to check as interferers
-      (for example species.load_background(species.ATM_STANDARD_CSV)); with None, we skip this
-      check. In any case, we always check the minor isotopologues of the targets.
+    background: {molecule: mole_fraction} of the background gases checked as interferers (for
+      example species.load_background(species.ATM_STANDARD_CSV)), or None to skip them. The
+      minor isotopologues of the targets are always checked.
 
-    STAGE 1 (cheap, over the whole range):
-      0. First, we load the lines of each target (only its own isotopologue: positions,
-         intensity S(T) corrected for the temperature, broadening parameters), without
-         computing any spectrum yet.
-      1. Then, we estimate the intensity of each line as S(T) * n_total(P,T) * mole_fraction
-         (times abundance / natural_abundance if a non-natural abundance is set). Its unit
-         is cm^-2, and NOT the cm^-1 of alpha. Indeed, it skips the line shape on purpose
-         (no width, no Voigt), so that it is cheap to compute for every line. We only use it
-         to RANK the candidates against each other, in the same way for every species, and
-         we never report it as a physical alpha.
-      2. The centres of the candidates are the positions of the strong lines of every target.
-      3. For each candidate, we check whether EVERY species has a strong line within
-         delta_sigma of it. If not, we reject it. Otherwise, we take for each species the
-         line that represents it: the one whose estimated absorption is closest to the range
-         (pick_lines_for_range), or the strongest one. Stage 2 then takes the top of the real
-         curve around it (step 7).
-      4. Next, we check the separation of every pair (at least n_separation * max(FWHM),
-         with the FWHM from the cheap analytic formula of broadening.py, still without any
-         spectrum). We reject the candidate if any pair fails.
-      5. Finally, we sort the candidates by their stage-1 score (first the fit of their
-         lines to the range, if pick_lines_for_range, then the weakest estimated intensity
-         among the species). We remove the centres closer than delta_sigma to one already
-         kept, and we keep at most max_stage1_candidates.
+    STAGE 1 (cheap, over the whole range, on the line list only):
+      0. We load the lines of each target: position, S(T), broadening.
+      1. We estimate the intensity of each line as S(T) * n_total * mole_fraction (cm^-2, no
+         line shape). We only use it to rank the candidates, never as a physical alpha.
+      2. The candidate centres are the positions of the strong lines (proxy_cutoff).
+      3. We keep a candidate only if EVERY species has a strong line within delta_sigma, and
+         we pick the line of each species (closest to the range, or the strongest).
+      4. We reject it if two picked lines are closer than n_separation * max(FWHM), with the
+         FWHM from the analytic formulas of broadening.py.
+      5. We sort the candidates by their stage-1 score, drop those closer than delta_sigma to
+         one already kept, and keep at most max_stage1_candidates.
 
-    STAGE 2 (expensive, but now on a handful of narrow windows):
-      6. For each remaining candidate, we compute the REAL absorption spectrum of each
-         species (exact HAPI Voigt profile, real Doppler and collisional widths), but ONLY
-         over its own range [center - delta_sigma/2, center + delta_sigma/2].
-      7. The SELECTED PEAK of each species is the top of its real curve, located between
-         grid points (_refine_top), with its width at half height measured on the curve
-         (_measured_fwhm). It is not a HITRAN line position, since for two overlapping
-         lines the top lies between them. We start from the bump that holds its stage-1
-         line, and we switch to a better top elsewhere inside the window if the separation
-         check (done again with the measured widths) still passes. A maximum at the edge of
-         the window is the wing of a line outside it: we never select it, and only flag it
-         (peak_is_window_max). Then, tau = peak_alpha * L_cm and transmission = exp(-tau),
-         and we set transmission_ok against [transmission_min, transmission_max].
-      8. We drop the candidates whose weakest peak is negligible next to the best one found
-         (< 0.1 %). If config.rank_by_interference is 'tiebreak' or 'score', we compute the
-         interference of every candidate (other targets and isotopologues of the targets)
-         and rank on it as configured. Otherwise, we rank with _rank_key: first by how many
-         species fall inside [transmission_min, transmission_max], and then by the total
-         distance (in decades) to the range of the species that are still outside it.
+    STAGE 2 (exact, on the candidates only):
+      6. We compute the real spectrum of each species (HAPI Voigt) over the window only.
+      7. The selected peak of each species is the top of its real curve (_refine_top), with
+         its measured width (_measured_fwhm). The separation is checked again with these
+         widths. A maximum at the edge of the window is the wing of an outside line: we never
+         select it, only flag it (peak_is_window_max). Then we compute the transmission
+         exp(-alpha * L) and transmission_ok.
+      8. We drop the candidates whose weakest peak is below 0.1 % of the best one, and we rank
+         the rest (_rank_key: species in range first, then distance to the range in decades;
+         or with the interference, see rank_by_interference).
 
-    FILTERS AND DIAGNOSTICS (we go down the ranked list until max_windows pass):
-      9. Interferers: see interference.py. With rank_by_interference='filter' (default), we
-         reject the window if the interference of any target exceeds interference_max.
-     10. Total transmission across the window (targets and interferers): we reject the
-         window if it drops below window_transmission_min anywhere (off by default, but
-         always reported).
-     11. Temperature sensitivity (%/K for each species and for each ratio of isotopologues,
-         flagged against temperature_stability_K and ratio_precision): see temperature.py.
-     12. Extra peaks: every OTHER top of the curve of a target in the window whose
-         absorption is also inside the range, with its own interference and temperature
-         coefficient (ExtraPeak). We only list them: the selected peaks above are still the
-         ones on which the window is checked and ranked.
-     13. Background limits: for each background gas, the mole fraction above which the
-         interference on some target would exceed interference_max
-         (interference.background_limits). We only report them.
+    FILTERS AND DIAGNOSTICS (down the ranked list, until max_windows pass):
+      9. Interference (interference.py): with 'filter', we reject a window if a target
+         exceeds interference_max.
+     10. Total transmission in the window: we reject it below window_transmission_min (off by
+         default, always reported).
+     11. Temperature sensitivity of each peak and of each isotope ratio (temperature.py).
+     12. Extra peaks: other tops of a target inside the range, only listed (ExtraPeak).
+     13. Background limits: the mole fraction of each background gas above which a target
+         would exceed interference_max (interference.background_limits), only reported.
 
-    Returns a CombinedSearchResult: .windows is the ranked list of CombinedWindowResult (the
-    best first, at most max_windows), together with the spectra of each window for the plots.
+    Returns a CombinedSearchResult: .windows is the ranked list (best first, at most
+    max_windows), together with the spectra of each window for the plots.
     """
     if config.spectrum_snr is not None:  # the noise sets the weak end of the range
         if not 0 < config.snr_min < config.spectrum_snr:
             raise ValueError("need 0 < snr_min < spectrum_snr")
         config = dataclasses.replace(config, transmission_max=1 - config.snr_min / config.spectrum_snr)
 
-    # We check the inputs right away, since these errors used to appear only after stage 2
-    # (after minutes).
+    # We check the inputs right away, rather than after minutes of stage 2.
     labels = [t.label for t in targets]
     if len(set(labels)) != len(labels):
         raise ValueError(f"the same target is listed twice: {labels}")
@@ -503,9 +477,9 @@ def find_combined_windows(targets: list, config: SearchConfig,
                                 idx_strong=idx_strong, nu_strong=lines_["nu"][idx_strong],
                                 line_fwhm=line_fwhm, line_penalty=line_penalty)
 
-    all_centers = np.sort(np.concatenate(
-        [d["lines"]["nu"][d["strong"]] for d in species.values() if np.any(d["strong"])]
-    ))
+    # No strong line at all (empty range, or a high proxy_cutoff) simply gives no window.
+    strong_centers = [d["lines"]["nu"][d["strong"]] for d in species.values() if np.any(d["strong"])]
+    all_centers = np.sort(np.concatenate(strong_centers)) if strong_centers else np.array([])
 
     stage1 = []
     for center in all_centers:
@@ -514,7 +488,7 @@ def find_combined_windows(targets: list, config: SearchConfig,
         peak_positions, fwhm, proxy_val, penalty_val = {}, {}, {}, {}
         complete = True
         for name, d in species.items():
-            a = np.searchsorted(d["nu_strong"], lo, side="left")  # the same inclusive bounds [lo, hi] as before
+            a = np.searchsorted(d["nu_strong"], lo, side="left")  # inclusive bounds [lo, hi]
             b = np.searchsorted(d["nu_strong"], hi, side="right")
             if a >= b:
                 complete = False
