@@ -62,7 +62,7 @@ def main():
             ax.plot(grid - x0, rs.absorption(t.name, t.iso_id, t.mole_fraction, grid, cfg), color=colour, lw=1.4,
                     label=label)
             ax.plot(w.peak_position[t.label] - x0, 1 - w.transmission[t.label], "o", mfc="none", mec=colour, ms=6,
-                    mew=1.2)
+                    mew=1.2, zorder=4)  # above the fade of window_axes, for a peak at the edge
         ax.plot(grid - x0, rs.absorption("H2O", 1, run.background["H2O"], grid, cfg), color="0.45", lw=1.0,
                 ls="--", label=r"H$_2$O (air, 1.17 %)")
         ax.set_yscale("log")

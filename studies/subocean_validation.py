@@ -76,7 +76,8 @@ def figure(cfg, result, path):
             k = t.label
             ax.plot(grid - x0, rs.absorption(t.name, t.iso_id, t.mole_fraction, grid, cfg), color=COLORS[k],
                     lw=1.4, label=LABELS[k])
-            ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2)
+            ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2,
+                    zorder=4)  # above the fade of window_axes, for a peak at the edge
         water = next(t for t in run.targets if t.name == "H2O")
         ax.plot(grid - x0, rs.absorption("H2O", 4, water.mole_fraction, grid, cfg), color="0.45", lw=1.0, ls="--",
                 label=r"HDO (from H$_2$O)")

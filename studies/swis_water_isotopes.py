@@ -123,7 +123,8 @@ def _draw(w, grid, absorption, path):
     ax.text(w.lo - x0 + 0.345, 0.04, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
     for k in KEYS:
         ax.plot(grid - x0, absorption(k), color=COLORS[k], lw=1.4, label=LABELS[k])
-        ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2)
+        ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2,
+                zorder=4)  # above the fade of window_axes: the H2(18)O peak is at the edge
     ax.plot(grid - x0, absorption("H2(17O)"), color="0.45", lw=1.0, ls="--", label=r"H$_2^{17}$O")
     ax.set_yscale("log")
     ax.set_ylim(1e-3, 1)

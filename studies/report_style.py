@@ -40,10 +40,19 @@ def absorption(molecule: str, iso_id: int, mole_fraction: float, grid: np.ndarra
 
 
 def window_axes(ax, window, x0: float) -> None:
-    """Dotted edges of the window, the x range, the labels and the arrows."""
-    for edge in (window.lo, window.hi):
-        ax.axvline(edge - x0, color="0.55", lw=0.8, ls=":", zorder=1)
-    ax.set_xlim(window.lo - MARGIN - x0, window.hi + MARGIN - x0)
+    """The window (dotted edges, an arrow labelled "window" at the top, the rest faded), the x range,
+    the labels and the arrows. Call it after the y limits are set."""
+    lo, hi = window.lo - x0, window.hi - x0
+    for edge in (lo, hi):
+        ax.axvline(edge, color="0.55", lw=0.8, ls=":", zorder=3)
+    for a, b in ((lo - MARGIN, lo), (hi, hi + MARGIN)):  # outside the window: faded
+        ax.axvspan(a, b, color="white", alpha=0.55, lw=0, zorder=2.5)
+    top = ax.get_xaxis_transform()  # x in data, y in axes fraction
+    ax.annotate("", (hi, 0.96), (lo, 0.96), xycoords=top, arrowprops=dict(
+        arrowstyle="<->,head_length=0.4,head_width=0.2", color="0.35", lw=0.8, shrinkA=0, shrinkB=0))
+    ax.text((lo + hi) / 2, 0.96, "window", transform=top, ha="center", va="center", fontsize=8, color="0.25",
+            bbox=dict(fc="white", ec="none", pad=1.5))
+    ax.set_xlim(lo - MARGIN, hi + MARGIN)
     ax.set_xlabel(rf"$\sigma - {x0:g}$ (cm$^{{-1}}$)")
     ax.set_ylabel("$A$")
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{100 * v:g} %"))
