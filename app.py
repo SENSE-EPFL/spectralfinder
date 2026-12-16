@@ -260,7 +260,11 @@ def targets_from_table(table: pd.DataFrame) -> tuple[list, list]:
             names = ", ".join(f"{k} = {isotopologue_name(name, k)}" for k in isotopologue_ids(name))
             errors.append(f"{name}: unknown isotope {iso} (possible: {names})")
             continue
-        targets.append((name, float(amount) * UNITS[row.get("unit") or "ppm"], iso))
+        x = float(amount) * UNITS[row.get("unit") or "ppm"]
+        if x > 1:  # as for the background gases
+            errors.append(f"{name}: concentration above 100 %")
+            continue
+        targets.append((name, x, iso))
     if not targets and not errors:
         errors.append("add at least one gas to measure")
     return targets, errors

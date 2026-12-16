@@ -93,9 +93,10 @@ class SearchConfig:
     n_separation: float = 3.0  # required gap between targets = n_separation * max(FWHM)
 
     # Target range of the transmission I/I0 = exp(-alpha*L). Note that I/I0 is HIGH for a weak
-    # absorption: 5-20 % of absorption means I/I0 in [0.80, 0.95].
+    # absorption: 1-20 % of absorption means I/I0 in [0.80, 0.99]. These are the defaults of the
+    # web app too: 1 % is 10 times the noise of a spectrum with an SNR of 1000.
     transmission_min: float = 0.80
-    transmission_max: float = 0.95
+    transmission_max: float = 0.99
 
     # Optional: the weak end of the range from the noise. If spectrum_snr is set, the weakest
     # absorption is snr_min / spectrum_snr, which replaces transmission_max (1000, 10 -> 0.99).
@@ -441,6 +442,10 @@ def find_combined_windows(targets: list, config: SearchConfig,
     labels = [t.label for t in targets]
     if len(set(labels)) != len(labels):
         raise ValueError(f"the same target is listed twice: {labels}")
+    for t in targets:  # above 1, the share of air in the collisional width would be negative
+        if not 0 < t.mole_fraction <= 1:
+            raise ValueError(f"the mole fraction of {t.label} must be above 0 and at most 1 (100 %), "
+                             f"not {t.mole_fraction:g}")
     target_molecules(targets)  # the isotopologues of one molecule must share its mole fraction
     rank_key = _rank_key_for(config)  # unknown rank_by_interference or wrong interference_max
 

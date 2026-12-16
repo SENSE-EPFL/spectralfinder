@@ -57,6 +57,14 @@ or run the search from a script:
 uv run scripts/run.py
 ```
 
+Finally, the tests check the building blocks, the inputs and the SubOcean validation case
+(Section "Validation"). They never download anything, so the SubOcean test needs the line lists
+in `data/` (`uv run scripts/prefetch.py`, or one search first), and it is skipped without them:
+
+```
+uv run pytest
+```
+
 ### The web interface (`app.py`)
 
 In the page, you set every parameter of the search: the gases and their isotopes, the instrument
@@ -166,6 +174,7 @@ Therefore, we search in two stages (see the docstring of `hitran_tool/windows.py
 - `scripts/run.py`: runs one search from a script (the validation case).
 - `scripts/prefetch.py`: fills `data/` with every molecule over 2000-9000 cm⁻¹ (run when the container
   starts).
+- `tests/`: regression tests (`uv run pytest`).
 
 ## Deployment (public web application)
 
@@ -228,8 +237,8 @@ approved.
 - **`n_separation`**: the required gap between every pair of targets, in units of the larger of
   their two Voigt FWHM. It is a hard filter.
 - **`transmission_min`/`transmission_max`**: the acceptable `I/I0 = exp(-alpha * L_cm)` range (0.80 to
-  0.95 by default, i.e. 5 to 20 % absorption). We rank on it, but we never filter on it, so a run
-  always returns its best candidates, even when none reaches this range.
+  0.99 by default, i.e. 1 to 20 % absorption, as in the web interface). We rank on it, but we
+  never filter on it, so a run always returns its best candidates, even when none reaches this range.
 - **`spectrum_snr`/`snr_min`**: the lowest absorption measured reliably. If `spectrum_snr` is set,
   this absorption is `snr_min / spectrum_snr`, the same for every species, and it replaces
   `transmission_max`. For example, `scripts/run.py` uses 1000 and 10, i.e. 1 %.
