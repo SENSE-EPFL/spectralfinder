@@ -1,0 +1,52 @@
+"""Common look of the window figures of the report (Figs. 11-13), so that they match its other
+figures: the fonts of the report (Computer Modern), the axes drawn as arrows and labelled by their
+symbol only, and the spectra shown a little beyond the window, whose edges are dotted. Indeed, a
+selected peak can lie at the very edge of the window (H2(18)O for SWIS, CH4 for SubOcean)."""
+import matplotlib.ticker
+import matplotlib.transforms
+import numpy as np
+
+from hitran_tool.lines import ensure_lines
+from hitran_tool.species import molecule_id
+from hitran_tool.spectrum import absorption_coefficient
+
+# cmr10 has no bold and only ASCII; DejaVu Sans fills in the rest. Use it with plt.rc_context(STYLE).
+STYLE = {"font.family": ["cmr10", "DejaVu Sans"], "mathtext.fontset": "cm", "font.size": 9,
+         "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
+MARGIN = 0.06  # cm^-1 shown on each side of the window
+_STEP = 0.0005  # cm^-1, finer than the search grid, since it is only drawn
+
+
+def display_grid(window) -> np.ndarray:
+    return np.arange(window.lo - MARGIN, window.hi + MARGIN + _STEP / 2, _STEP)
+
+
+def absorption(molecule: str, iso_id: int, mole_fraction: float, grid: np.ndarray, config) -> np.ndarray:
+    """A = 1 - exp(-alpha L) of one isotopologue on `grid`, with the same model as the search."""
+    table = ensure_lines(molecule, config.sigma_min, config.sigma_max)
+    alpha = absorption_coefficient(table, molecule_id(molecule), iso_id, mole_fraction, grid, config.T,
+                                   config.P, 1e-30)
+    return 1 - np.exp(-alpha * config.L_cm)
+
+
+def window_axes(ax, window, x0: float) -> None:
+    """Dotted edges of the window, the x range, the labels and the arrows."""
+    for edge in (window.lo, window.hi):
+        ax.axvline(edge - x0, color="0.55", lw=0.8, ls=":", zorder=1)
+    ax.set_xlim(window.lo - MARGIN - x0, window.hi + MARGIN - x0)
+    ax.set_xlabel(rf"$\sigma - {x0:g}$ (cm$^{{-1}}$)")
+    ax.set_ylabel("$A$")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{100 * v:g} %"))
+    arrows(ax)
+
+
+def arrows(ax, beyond: float = 6) -> None:
+    """The two axes as arrows, as in the TikZ figures of the report, instead of the spines. They go
+    `beyond` points past the plot, so that their heads do not lie on a curve that reaches the edge."""
+    for side in ("top", "right", "left", "bottom"):
+        ax.spines[side].set_visible(False)
+    arrow = dict(arrowstyle="->,head_length=0.4,head_width=0.2", color="black", lw=0.8, shrinkA=0, shrinkB=0)
+    for end, dx, dy in (((1, 0), beyond, 0), ((0, 1), 0, beyond)):
+        past = matplotlib.transforms.offset_copy(ax.transAxes, fig=ax.figure, x=dx, y=dy, units="points")
+        ax.annotate("", end, (0, 0), xycoords=past, textcoords="axes fraction", arrowprops=arrow,
+                    annotation_clip=False)

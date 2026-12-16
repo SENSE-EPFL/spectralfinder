@@ -22,13 +22,13 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 
 import run  # noqa: E402  (the SubOcean case: targets, config, background)
+import report_style as rs  # noqa: E402
 from hitran_tool import find_combined_windows  # noqa: E402
 
 REFERENCE = 4398.15  # SubOcean window, cm^-1
@@ -41,10 +41,6 @@ LABELS = {"CH4": r"CH$_4$", "N2O": r"N$_2$O", "H2O": r"H$_2$O"}
 def search(cfg):
     with contextlib.redirect_stdout(io.StringIO()):
         return find_combined_windows(run.targets, cfg, run.background)
-
-
-def absorption(alpha, L_cm):
-    return 1 - np.exp(-np.asarray(alpha) * L_cm)
 
 
 def report(name, cfg, result):
@@ -68,29 +64,29 @@ def table_rows(result):
 
 
 def figure(cfg, result, path):
-    w, spectra, others = result.windows[0], result.window_spectra[0], result.interferer_spectra[0]
-    plt.rcParams.update({"font.family": "serif", "mathtext.fontset": "cm", "font.size": 9})
-    fig, ax = plt.subplots(figsize=(6.3, 2.7))
-    x0 = 4398.0  # the axis is in cm^-1 from here
-    ax.axhspan(0.01, 0.20, color="#ECEBE6", zorder=0)
-    ax.text(w.lo - x0 + 0.006, 0.045, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
-    for k in ("CH4", "N2O", "H2O"):
-        sigma, alpha = spectra[k]
-        ax.plot(sigma - x0, absorption(alpha, cfg.L_cm), color=COLORS[k], lw=1.4, label=LABELS[k])
-        ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2)
-    sigma, alpha = others["HD(16O)"]
-    ax.plot(sigma - x0, absorption(alpha, cfg.L_cm), color="0.45", lw=1.0, ls="--", label=r"HDO (from H$_2$O)")
-    ax.set_yscale("log")
-    ax.set_ylim(1e-4, 0.3)
-    ax.set_xlim(w.lo - x0, w.hi - x0)
-    ax.set_xlabel(r"wavenumber $-$ 4398 (cm$^{-1}$)")
-    ax.set_ylabel(r"absorption $A$")
-    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{100 * v:g} %"))
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=8, frameon=False, ncol=4)
-    fig.tight_layout()
-    fig.savefig(path)
-    plt.close(fig)
+    """The window, with the spectra a little beyond it (report_style)."""
+    w = result.windows[0]
+    grid = rs.display_grid(w)
+    with plt.rc_context(rs.STYLE):
+        fig, ax = plt.subplots(figsize=(6.3, 2.7))
+        x0 = 4398.0  # the axis is in cm^-1 from here
+        ax.axhspan(0.01, 0.20, color="#ECEBE6", zorder=0)
+        ax.text(w.lo - x0 + 0.006, 0.045, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
+        for t in run.targets:
+            k = t.label
+            ax.plot(grid - x0, rs.absorption(t.name, t.iso_id, t.mole_fraction, grid, cfg), color=COLORS[k],
+                    lw=1.4, label=LABELS[k])
+            ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2)
+        water = next(t for t in run.targets if t.name == "H2O")
+        ax.plot(grid - x0, rs.absorption("H2O", 4, water.mole_fraction, grid, cfg), color="0.45", lw=1.0, ls="--",
+                label=r"HDO (from H$_2$O)")
+        ax.set_yscale("log")
+        ax.set_ylim(1e-4, 0.3)
+        rs.window_axes(ax, w, x0)
+        ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=8, frameon=False, ncol=4)
+        fig.tight_layout()
+        fig.savefig(path)
+        plt.close(fig)
 
 
 if __name__ == "__main__":

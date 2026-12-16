@@ -33,7 +33,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -41,10 +40,8 @@ sys.path.insert(0, str(ROOT / "scripts"))  # run.py
 
 import run  # noqa: E402  (SubOcean settings, for everything that is not given for SWIS)
 from hitran_tool import TargetSpecies, find_combined_windows, percent_to_fraction  # noqa: E402
-from hitran_tool.lines import ensure_lines  # noqa: E402
+import report_style as rs  # noqa: E402
 from hitran_tool.report import print_combined_report, save_combined_window_details, save_results_csv  # noqa: E402
-from hitran_tool.species import molecule_id  # noqa: E402
-from hitran_tool.spectrum import absorption_coefficient  # noqa: E402
 
 L_CM = 3e10 * 15e-6  # 4.5 km, from the ring-down time of 15 us (Roberto)
 H2O = percent_to_fraction(100)  # pure water vapour
@@ -102,41 +99,35 @@ def table_rows(result):
     return "\n".join(rows) + "\n"
 
 
-FIGURE_MARGIN = 0.06  # cm^-1 shown on each side of the window, so that a peak at its edge is seen whole
 ISO = {"H2O": 1, "H2(18O)": 2, "H2(17O)": 3, "HD(16O)": 4}
 
 
 def figure(result, path, p_mbar):
-    """The SWIS window found at 8 mbar: the three targets (solid) and H2(17)O (dashed). We compute
-    the spectra again a little beyond the window (dotted lines), since the peak of H2(18)O lies at
-    its very edge."""
+    """The SWIS window found at 8 mbar: the three targets (solid) and H2(17)O (dashed), a little
+    beyond the window (report_style), since the peak of H2(18)O lies at its very edge."""
     w = result.windows[0]
-    grid = np.arange(w.lo - FIGURE_MARGIN, w.hi + FIGURE_MARGIN, 0.0005)
-    table = ensure_lines("H2O", CONFIG.sigma_min, CONFIG.sigma_max)
+    grid = rs.display_grid(w)
+    cfg = dataclasses.replace(CONFIG, P=p_mbar / 1013.25)
 
     def absorption(label):
-        alpha = absorption_coefficient(table, molecule_id("H2O"), ISO[label], H2O, grid, CONFIG.T,
-                                       p_mbar / 1013.25, 1e-30)
-        return 1 - np.exp(-alpha * L_CM)
+        return rs.absorption("H2O", ISO[label], H2O, grid, cfg)
 
-    plt.rcParams.update({"font.family": "serif", "mathtext.fontset": "cm", "font.size": 9})
+    with plt.rc_context(rs.STYLE):
+        _draw(w, grid, absorption, path)
+
+
+def _draw(w, grid, absorption, path):
     fig, ax = plt.subplots(figsize=(6.3, 2.7))
     x0 = 5082.0  # the axis is in cm^-1 from here
     ax.axhspan(0.01, 0.60, color="#ECEBE6", zorder=0)
     ax.text(w.lo - x0 + 0.345, 0.04, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
-    for edge in (w.lo, w.hi):
-        ax.axvline(edge - x0, color="0.55", lw=0.8, ls=":", zorder=1)
     for k in KEYS:
         ax.plot(grid - x0, absorption(k), color=COLORS[k], lw=1.4, label=LABELS[k])
         ax.plot(w.peak_position[k] - x0, 1 - w.transmission[k], "o", mfc="none", mec=COLORS[k], ms=6, mew=1.2)
     ax.plot(grid - x0, absorption("H2(17O)"), color="0.45", lw=1.0, ls="--", label=r"H$_2^{17}$O")
     ax.set_yscale("log")
     ax.set_ylim(1e-3, 1)
-    ax.set_xlim(grid[0] - x0, grid[-1] - x0)
-    ax.set_xlabel(r"wavenumber $-$ 5082 (cm$^{-1}$)")
-    ax.set_ylabel(r"absorption $A$")
-    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{100 * v:g} %"))
-    ax.spines[["top", "right"]].set_visible(False)
+    rs.window_axes(ax, w, x0)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=8, frameon=False, ncol=4)
     fig.tight_layout()
     fig.savefig(path)

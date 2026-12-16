@@ -24,6 +24,11 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.textpath import TextPath
 
 matplotlib.rcParams["pdf.fonttype"] = 42  # real fonts in the PDF (selectable text), not Type 3 outlines
+# The sketches of the report use its fonts (Computer Modern, as its TikZ figures): cmr10 for the text
+# and cm for the maths, with DejaVu Sans only for the marks that cmr10 lacks (✓, ✗).
+REPORT_STYLE = {"font.family": ["cmr10", "DejaVu Sans"], "mathtext.fontset": "cm",
+                "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
+BOLD = ["cmb10", "DejaVu Sans"]  # cmr10 has no bold
 
 OUT = Path(__file__).resolve().parent
 
@@ -32,7 +37,7 @@ GOOD, RED = "#1a7d3a", "#c22b2b"  # ✓ / ✗ marks only; the text next to them 
 BAND = "#ecebe6"  # neutral shading: a window, the absorption range
 # Same hues, in the same order, as the web app's plots (app.py SERIES_LIGHT): measured gases first.
 GAS = {"CH4": "#2a78d6", "N2O": "#eb6834", "H2O": "#1baf7a"}
-LABEL = {"CH4": "CH₄", "N2O": "N₂O", "H2O": "H₂O"}
+LABEL = {"CH4": "CH$_4$", "N2O": "N$_2$O", "H2O": "H$_2$O"}
 OTHER = MUTED  # any other species
 TAGS = {  # tag -> (label, colour)
     "filter": ("FILTER", "#c22b2b"),
@@ -44,9 +49,10 @@ SMALL = 6.6  # font size inside the sketches
 
 # ------------------------------------------------------------- helpers ------
 
-def _width_pt(text, size, bold=False):
-    """Width of `text` in points, in matplotlib's default font."""
-    path = TextPath((0, 0), text, size=size, prop=FontProperties(weight="bold" if bold else "normal"))
+def _width_pt(text, size, bold=False, family=None):
+    """Width of `text` in points, in the current font (or `family`)."""
+    path = TextPath((0, 0), text, size=size,
+                    prop=FontProperties(family=family, weight="bold" if bold else "normal"))
     return path.get_extents().width
 
 
@@ -57,7 +63,7 @@ def _title(ax, text):
 def _status(ax, xy, ok, text, ha="left", va="center"):
     """A green ✓ or a red ✗, then `text` in ink, at data point xy; ha="center" centres the pair."""
     icon = "✓" if ok else "✗"
-    gap = _width_pt(icon, SMALL, bold=True) + 0.35 * SMALL
+    gap = _width_pt(icon, SMALL, bold=True, family="DejaVu Sans") + 0.35 * SMALL
     width = gap + max(_width_pt(line, SMALL) for line in text.split("\n"))
     shift = -width / 2 if ha == "center" else 0
     common = dict(textcoords="offset points", ha="left", va=va, fontsize=SMALL)
@@ -69,16 +75,21 @@ def _arrow(ax, start, end, colour=INK2):
     ax.annotate("", end, start, arrowprops=dict(arrowstyle="->", color=colour, lw=0.8, shrinkA=1, shrinkB=2))
 
 
-def _frame(ax, xlabel="wavenumber →", ylabel="absorption"):
-    for side in ("top", "right"):
+def _axes(ax, xlabel, ylabel):
+    """The two axes as arrows, labelled by their symbol only, as in the TikZ figures of the report."""
+    for side in ("top", "right", "left", "bottom"):
         ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_linewidth(0.7)
-        ax.spines[side].set_color(INK2)
+    arrow = dict(arrowstyle="->,head_length=0.4,head_width=0.2", color=INK, lw=0.7, shrinkA=0, shrinkB=0)
+    for end in ((1, 0), (0, 1)):
+        ax.annotate("", end, (0, 0), xycoords="axes fraction", arrowprops=arrow, annotation_clip=False)
+    ax.set_xlabel(xlabel, fontsize=SMALL + 0.4, labelpad=2, color=INK)
+    ax.set_ylabel(ylabel, fontsize=SMALL + 0.4, labelpad=2, color=INK)
+
+
+def _frame(ax, xlabel=r"$\sigma$", ylabel=r"$\alpha$"):
     ax.set_xticks([])
     ax.set_yticks([])
-    ax.set_xlabel(xlabel, fontsize=SMALL, labelpad=2, color=INK2)
-    ax.set_ylabel(ylabel, fontsize=SMALL, labelpad=2, color=INK2)
+    _axes(ax, xlabel, ylabel)
 
 
 def _log_ticks(ax, axis, ticks, labels):
@@ -105,7 +116,7 @@ def sketch_line_in_window(ax):
         "N2O": ([2.4, 5.3, 9.0], [0.5, 0.7, 0.45]),
         "H2O": ([1.8, 3.6, 7.0, 9.9], [0.8, 0.6, 0.85, 0.5]),
     }
-    for lo, hi, ok, note in [(2.2, 3.8, True, "kept"), (7.6, 9.2, False, "no H₂O")]:
+    for lo, hi, ok, note in [(2.2, 3.8, True, "kept"), (7.6, 9.2, False, "no H$_2$O")]:
         ax.axvspan(lo, hi, color=BAND, lw=0)
         _status(ax, ((lo + hi) / 2, 1.0), ok, note, ha="center", va="bottom")
     for gas, (xs, hs) in sticks.items():
@@ -114,13 +125,13 @@ def sketch_line_in_window(ax):
     ax.set_ylim(0, 1.6)
     ax.legend(loc="upper center", ncol=3, fontsize=SMALL, frameon=False, handlelength=0.9, handletextpad=0.4,
               columnspacing=1.0, borderaxespad=0.0, labelcolor=INK)
-    _frame(ax, ylabel="line intensity")
+    _frame(ax, ylabel="$p_i$")
 
 
 def sketch_separation(ax):
     _title(ax, "B · Lines far enough apart?")
     for (xa, xb, ok, note), (lo, hi) in zip(
-            [(1.3, 3.6, True, "≥ 3 FWHM"), (6.6, 7.5, False, "< 3 FWHM")], [(0.0, 4.9), (5.1, 10.0)]):
+            [(1.3, 3.6, True, r"$\geq 3$ FWHM"), (6.6, 7.5, False, "$<3$ FWHM")], [(0.0, 4.9), (5.1, 10.0)]):
         x = np.linspace(lo, hi, 500)
         for x0, gas in [(xa, "CH4"), (xb, "N2O")]:
             y = gauss(x, x0, 1.0, 0.7)
@@ -173,31 +184,25 @@ def sketch_ranking(ax):
     ax.set_xlim(0, 10)
     ax.set_ylim(floor * 0.8, 200)
     ax.axhspan(1, 20, color=BAND, lw=0)
-    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontweight="bold")
+    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontfamily=BOLD)
     ax.text(0.2, 60, "too strong", fontsize=SMALL, color=INK2, va="center")
     ax.text(0.2, 0.15, "too weak", fontsize=SMALL, color=INK2, va="center")
     for gas, x0, top in [("CH4", 4.0, 8.0), ("N2O", 6.3, 0.3), ("H2O", 8.6, 50.0)]:
         near = np.abs(x - x0) < 1.2
         ax.plot(x[near], floor + gauss(x[near], x0, top, 0.45), color=GAS[gas], lw=1.5)
         ax.plot(x0, top + floor, "o", ms=5, mfc="none", mec=GAS[gas], mew=1.2)
-    ax.annotate("CH₄", (4.0, 8), xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
+    ax.annotate(LABEL["CH4"], (4.0, 8), xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
                 fontsize=SMALL, color=INK)
-    ax.annotate("N₂O", (6.3, 0.3), xytext=(-5, 0), textcoords="offset points", ha="right", va="center",
+    ax.annotate(LABEL["N2O"], (6.3, 0.3), xytext=(-5, 0), textcoords="offset points", ha="right", va="center",
                 fontsize=SMALL, color=INK)
-    ax.annotate("H₂O", (8.6, 50), xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
+    ax.annotate(LABEL["H2O"], (8.6, 50), xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
                 fontsize=SMALL, color=INK)
     for x0, start, end in [(6.3, 0.36, 1.0), (8.6, 44, 20)]:  # distance to the range
         ax.annotate("", (x0, end), (x0, start), arrowprops=dict(arrowstyle="->", color=RED, lw=1.0,
                                                                   shrinkA=0, shrinkB=0))
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_linewidth(0.7)
-        ax.spines[side].set_color(INK2)
     ax.set_xticks([])
     _log_ticks(ax, "y", [0.1, 1, 20, 100], ["0.1 %", "1 %", "20 %", "100 %"])
-    ax.set_xlabel("wavenumber →", fontsize=SMALL, labelpad=2, color=INK2)
-    ax.set_ylabel("absorption at the peak", fontsize=SMALL, labelpad=2, color=INK2)
+    _axes(ax, r"$\sigma$", "$A$")
 
 
 def sketch_interference(ax):
@@ -235,20 +240,20 @@ def sketch_saturation(ax):
     ax.text(2.0, 0.25, "lowest transmission:\nreported", fontsize=SMALL, color=INK, va="center")
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 1.12)
-    _frame(ax, xlabel="laser scan →", ylabel="total transmission I/I₀")
+    _frame(ax, ylabel="$I/I_0$")
     _log_ticks(ax, "y", [0, 0.5, 1], ["0", "0.5", "1"])
 
 
 def sketch_temperature(ax):
     _title(ax, "G · Temperature sensitivity")
     x = np.linspace(0, 10, 1000)
-    ax.plot(x, gauss(x, 3.6, 1.0, 1.6), color=GAS["H2O"], lw=1.5, label="at T")
-    ax.plot(x, gauss(x, 3.6, 0.8, 1.75), color=GAS["H2O"], lw=1.1, ls="--", label="at T + 1 K")
+    ax.plot(x, gauss(x, 3.6, 1.0, 1.6), color=GAS["H2O"], lw=1.5, label="at $T$")
+    ax.plot(x, gauss(x, 3.6, 0.8, 1.75), color=GAS["H2O"], lw=1.1, ls="--", label="at $T + 1$ K")
     ax.annotate("", (3.6, 0.8), (3.6, 1.0), arrowprops=dict(arrowstyle="<->", lw=0.8, color=INK,
                                                           shrinkA=0, shrinkB=0))
-    ax.text(3.85, 0.9, "Δα", fontsize=SMALL + 0.6, va="center", color=INK)
-    ax.text(5.9, 0.5, "coefficient\n= Δα / α per K\n(constant P;\nexaggerated)", fontsize=SMALL, va="center",
-            color=INK)
+    ax.text(3.85, 0.9, r"$\Delta\alpha$", fontsize=SMALL + 0.6, va="center", color=INK)
+    ax.text(5.9, 0.5, "coefficient\n$= \\Delta\\alpha/\\alpha$ per K\n(constant $P$;\nexaggerated)",
+            fontsize=SMALL, va="center", color=INK)
     ax.legend(loc="upper right", fontsize=SMALL, frameon=False, handlelength=1.5, borderaxespad=0.0,
               labelcolor=INK)
     ax.set_xlim(0, 10)
@@ -267,7 +272,7 @@ def sketch_extra_peaks(ax):
     ax.set_xlim(0, 10)
     ax.set_ylim(floor * 0.8, 200)
     ax.axhspan(1, 20, color=BAND, lw=0)
-    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontweight="bold")
+    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontfamily=BOLD)
     ax.plot(x, curve, color=GAS["CH4"], lw=1.5)
     (x1, t1), (x2, t2), (x3, t3) = tops
     ax.plot(x1, t1 + floor, "o", ms=6, mfc="none", mec=INK, mew=1.2)
@@ -277,15 +282,9 @@ def sketch_extra_peaks(ax):
     _status(ax, (x2 + 0.45, t2), True, "also in range:\nlisted")
     ax.annotate("too weak", (x3, t3), xytext=(0, 5), textcoords="offset points", ha="center", va="bottom",
                 fontsize=SMALL - 0.4, color=INK2)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_linewidth(0.7)
-        ax.spines[side].set_color(INK2)
     ax.set_xticks([])
     _log_ticks(ax, "y", [0.1, 1, 20, 100], ["0.1 %", "1 %", "20 %", "100 %"])
-    ax.set_xlabel("wavenumber →", fontsize=SMALL, labelpad=2, color=INK2)
-    ax.set_ylabel("absorption", fontsize=SMALL, labelpad=2, color=INK2)
+    _axes(ax, r"$\sigma$", "$A$")
 
 
 def sketch_background_limit(ax):
@@ -303,19 +302,13 @@ def sketch_background_limit(ax):
                 ha="left", va="top", fontsize=SMALL, color=INK)
     ax.plot(limit, 5, "o", ms=5, mfc="white", mec=RED, mew=1.2)
     ax.vlines(limit, 0.08, 5, color=MUTED, ls=":", lw=0.8)
-    ax.annotate(f"{limit:.0f} ×\nstandard", (limit, 5), xytext=(4, -5), textcoords="offset points",
+    ax.annotate(f"{limit:.0f}$\\times$\nstandard", (limit, 5), xytext=(4, -5), textcoords="offset points",
                 ha="left", va="top", fontsize=SMALL, color=INK)
     ax.set_xlim(0.1, 200)
     ax.set_ylim(0.08, 20)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_linewidth(0.7)
-        ax.spines[side].set_color(INK2)
     _log_ticks(ax, "x", [0.1, 1, 10, 100], ["0.1", "1", "10", "100"])
     _log_ticks(ax, "y", [0.1, 1, 10], ["0.1 %", "1 %", "10 %"])
-    ax.set_xlabel("background gas (× standard)", fontsize=SMALL, labelpad=2, color=INK2)
-    ax.set_ylabel("interference at the peak", fontsize=SMALL, labelpad=2, color=INK2)
+    _axes(ax, r"$x_m$ ($\times$ standard)", "$I_k$")
 
 
 SKETCHES = [sketch_line_in_window, sketch_separation, sketch_peak, sketch_ranking, sketch_interference,
@@ -456,13 +449,18 @@ ROWS = {
 
 
 def draw_row(sketches):
+    with matplotlib.rc_context(REPORT_STYLE):
+        return _draw_row(sketches)
+
+
+def _draw_row(sketches):
     fig, axes = plt.subplots(1, len(sketches), figsize=(W * len(sketches) / 3, 5.5 / 3 + 0.05),
                              layout="constrained", squeeze=False)
     fig.get_layout_engine().set(w_pad=0.03, h_pad=0.03, wspace=0.05, rect=(0, 0, 0.985, 1))
     for k, (ax, draw) in enumerate(zip(axes.flat, sketches)):
         draw(ax)
         title = ax.get_title(loc="left")  # 'A · A line of every gas?' -> '(a) A line of every gas?'
-        ax.set_title(f"({'abc'[k]}) {title.split(' · ', 1)[1]}", fontsize=SMALL + 1, fontweight="bold",
+        ax.set_title(f"({'abc'[k]}) {title.split(' · ', 1)[1]}", fontsize=SMALL + 1, fontfamily=BOLD,
                      loc="left", pad=4, color=INK)
     return fig
 
