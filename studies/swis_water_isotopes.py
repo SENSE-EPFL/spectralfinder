@@ -117,7 +117,7 @@ def figure(result, path, p_mbar):
 
 
 def _draw(w, grid, absorption, path):
-    fig, ax = plt.subplots(figsize=(6.3, 2.7))
+    fig, ax = plt.subplots(figsize=rs.FIGSIZE)
     x0 = 5082.0  # the axis is in cm^-1 from here
     ax.axhspan(0.01, 0.60, color="#ECEBE6", zorder=0)
     ax.text(w.lo - x0 + 0.345, 0.04, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")

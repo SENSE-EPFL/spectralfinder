@@ -19,16 +19,18 @@ import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 from matplotlib.font_manager import FontProperties
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.textpath import TextPath
 
 matplotlib.rcParams["pdf.fonttype"] = 42  # real fonts in the PDF (selectable text), not Type 3 outlines
-# The sketches of the report use its fonts (Computer Modern, as its TikZ figures): cmr10 for the text
-# and cm for the maths, with DejaVu Sans only for the marks that cmr10 lacks (✓, ✗).
-REPORT_STYLE = {"font.family": ["cmr10", "DejaVu Sans"], "mathtext.fontset": "cm",
+# The sketches of the report use its fonts, as its TikZ figures: Latin Modern for the text (docs/fonts)
+# and cm for the maths, with DejaVu Sans only for the marks that Latin Modern lacks (✓, ✗).
+for _font in sorted((Path(__file__).resolve().parent / "fonts").glob("*.otf")):
+    font_manager.fontManager.addfont(str(_font))
+REPORT_STYLE = {"font.family": ["Latin Modern Roman", "DejaVu Sans"], "mathtext.fontset": "cm",
                 "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
-BOLD = ["cmb10", "DejaVu Sans"]  # cmr10 has no bold
 
 OUT = Path(__file__).resolve().parent
 
@@ -44,7 +46,14 @@ TAGS = {  # tag -> (label, colour)
     "rank": ("RANK", "#1f5fbf"),
     "reported": ("REPORTED", "#6b6b6b"),
 }
-SMALL = 6.6  # font size inside the sketches
+# Font sizes as in the TikZ figures of the report (11 pt class): \scriptsize inside the sketches,
+# \footnotesize for the axis labels and \small for the titles. The rows are drawn at the width they
+# have in the report (TEXT_WIDTH, REPORT_WIDTH), so that these sizes are the printed ones.
+SMALL = 8.0
+LABEL_SIZE = 9.0
+TITLE_SIZE = 10.0
+TEXT_WIDTH = 6.69  # inches: the text width of the report (A4, 2 cm margins)
+REPORT_WIDTH = {2: 0.75, 3: 1.0}  # share of the text width taken by a row of 2 or 3 sketches
 
 
 # ------------------------------------------------------------- helpers ------
@@ -57,7 +66,7 @@ def _width_pt(text, size, bold=False, family=None):
 
 
 def _title(ax, text):
-    ax.set_title(text, fontsize=SMALL + 1, fontweight="bold", loc="left", pad=4, color=INK)
+    ax.set_title(text, fontsize=TITLE_SIZE, fontweight="bold", loc="left", pad=4, color=INK)
 
 
 def _status(ax, xy, ok, text, ha="left", va="center"):
@@ -82,8 +91,8 @@ def _axes(ax, xlabel, ylabel):
     arrow = dict(arrowstyle="->,head_length=0.4,head_width=0.2", color=INK, lw=0.7, shrinkA=0, shrinkB=0)
     for end in ((1, 0), (0, 1)):
         ax.annotate("", end, (0, 0), xycoords="axes fraction", arrowprops=arrow, annotation_clip=False)
-    ax.set_xlabel(xlabel, fontsize=SMALL + 0.4, labelpad=2, color=INK)
-    ax.set_ylabel(ylabel, fontsize=SMALL + 0.4, labelpad=2, color=INK)
+    ax.set_xlabel(xlabel, fontsize=LABEL_SIZE, labelpad=2, color=INK)
+    ax.set_ylabel(ylabel, fontsize=LABEL_SIZE, labelpad=2, color=INK)
 
 
 def _frame(ax, xlabel=r"$\sigma$", ylabel=r"$\alpha$"):
@@ -184,7 +193,7 @@ def sketch_ranking(ax):
     ax.set_xlim(0, 10)
     ax.set_ylim(floor * 0.8, 200)
     ax.axhspan(1, 20, color=BAND, lw=0)
-    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontfamily=BOLD)
+    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontweight="bold")
     ax.text(0.2, 60, "too strong", fontsize=SMALL, color=INK2, va="center")
     ax.text(0.2, 0.15, "too weak", fontsize=SMALL, color=INK2, va="center")
     for gas, x0, top in [("CH4", 4.0, 8.0), ("N2O", 6.3, 0.3), ("H2O", 8.6, 50.0)]:
@@ -272,7 +281,7 @@ def sketch_extra_peaks(ax):
     ax.set_xlim(0, 10)
     ax.set_ylim(floor * 0.8, 200)
     ax.axhspan(1, 20, color=BAND, lw=0)
-    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontfamily=BOLD)
+    ax.text(0.2, 4.5, "range", fontsize=SMALL, color=INK, va="center", fontweight="bold")
     ax.plot(x, curve, color=GAS["CH4"], lw=1.5)
     (x1, t1), (x2, t2), (x3, t3) = tops
     ax.plot(x1, t1 + floor, "o", ms=6, mfc="none", mec=INK, mew=1.2)
@@ -454,13 +463,14 @@ def draw_row(sketches):
 
 
 def _draw_row(sketches):
-    fig, axes = plt.subplots(1, len(sketches), figsize=(W * len(sketches) / 3, 5.5 / 3 + 0.05),
-                             layout="constrained", squeeze=False)
+    width = TEXT_WIDTH * REPORT_WIDTH[len(sketches)]
+    height = (5.5 / 3 + 0.05) * width / (2.1 * len(sketches))  # the proportions of the first version
+    fig, axes = plt.subplots(1, len(sketches), figsize=(width, height), layout="constrained", squeeze=False)
     fig.get_layout_engine().set(w_pad=0.03, h_pad=0.03, wspace=0.05, rect=(0, 0, 0.985, 1))
     for k, (ax, draw) in enumerate(zip(axes.flat, sketches)):
         draw(ax)
         title = ax.get_title(loc="left")  # 'A · A line of every gas?' -> '(a) A line of every gas?'
-        ax.set_title(f"({'abc'[k]}) {title.split(' · ', 1)[1]}", fontsize=SMALL + 1, fontfamily=BOLD,
+        ax.set_title(f"({'abc'[k]}) {title.split(' · ', 1)[1]}", fontsize=TITLE_SIZE, fontweight="bold",
                      loc="left", pad=4, color=INK)
     return fig
 

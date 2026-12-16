@@ -1,18 +1,28 @@
 """Common look of the window figures of the report (Figs. 11-13), so that they match its other
-figures: the fonts of the report (Computer Modern), the axes drawn as arrows and labelled by their
+figures: the fonts of the report (Latin Modern), the axes drawn as arrows and labelled by their
 symbol only, and the spectra shown a little beyond the window, whose edges are dotted. Indeed, a
 selected peak can lie at the very edge of the window (H2(18)O for SWIS, CH4 for SubOcean)."""
+from pathlib import Path
+
 import matplotlib.ticker
 import matplotlib.transforms
 import numpy as np
+from matplotlib import font_manager
 
 from hitran_tool.lines import ensure_lines
 from hitran_tool.species import molecule_id
 from hitran_tool.spectrum import absorption_coefficient
 
-# cmr10 has no bold and only ASCII; DejaVu Sans fills in the rest. Use it with plt.rc_context(STYLE).
-STYLE = {"font.family": ["cmr10", "DejaVu Sans"], "mathtext.fontset": "cm", "font.size": 9,
+# Latin Modern, the text font of the report and of its TikZ figures (docs/fonts), and cm for the maths,
+# as in LaTeX; DejaVu Sans only for the few marks it lacks. Use it with plt.rc_context(STYLE).
+for _font in sorted((Path(__file__).resolve().parent.parent / "docs" / "fonts").glob("*.otf")):
+    font_manager.fontManager.addfont(str(_font))
+# Sizes as in the TikZ figures (11 pt class): \footnotesize labels, \scriptsize ticks and legend, at
+# the printed size, since the figures are drawn at the text width of the report (FIGSIZE).
+STYLE = {"font.family": ["Latin Modern Roman", "DejaVu Sans"], "mathtext.fontset": "cm", "font.size": 9,
+         "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 8,
          "axes.unicode_minus": False, "axes.formatter.use_mathtext": True}
+FIGSIZE = (6.69, 2.87)  # inches: the text width of the report (A4, 2 cm margins)
 MARGIN = 0.06  # cm^-1 shown on each side of the window
 _STEP = 0.0005  # cm^-1, finer than the search grid, since it is only drawn
 

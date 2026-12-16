@@ -68,7 +68,7 @@ def figure(cfg, result, path):
     w = result.windows[0]
     grid = rs.display_grid(w)
     with plt.rc_context(rs.STYLE):
-        fig, ax = plt.subplots(figsize=(6.3, 2.7))
+        fig, ax = plt.subplots(figsize=rs.FIGSIZE)
         x0 = 4398.0  # the axis is in cm^-1 from here
         ax.axhspan(0.01, 0.20, color="#ECEBE6", zorder=0)
         ax.text(w.lo - x0 + 0.006, 0.045, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")

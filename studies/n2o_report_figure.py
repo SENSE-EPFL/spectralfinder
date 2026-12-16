@@ -53,7 +53,7 @@ def main():
 
     grid = rs.display_grid(w)  # the spectra a little beyond the window (report_style)
     with plt.rc_context(rs.STYLE):
-        fig, ax = plt.subplots(figsize=(6.3, 2.7))
+        fig, ax = plt.subplots(figsize=rs.FIGSIZE)
         x0 = 2187.0
         ax.axhspan(0.01, 0.20, color="#ECEBE6", zorder=0)
         ax.text(0.615, 0.045, "absorption\nrange", fontsize=8, color="#6b6a64", va="center")
